@@ -7,6 +7,7 @@
 </head>
 <body>
 <title>簡報工坊</title>
+<meta name="claude:search" content="簡報工坊是線上的視覺化簡報編輯器：選版型與風格、拖曳編排文字圖片、設定點擊動畫，也能匯入既有的 PowerPoint 檔直接修改，最後匯出可編輯的 .pptx。類似 PowerPoint、Google 簡報或 Canva 的投影片製作工具。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@500;700;900&family=Space+Grotesk:wght@500;700&display=swap">
@@ -165,11 +166,13 @@ select.fld{padding:5px 4px}
     <button class="btn sm" id="undoBtn" title="復原 (Ctrl+Z)">↶ 復原</button>
     <button class="btn sm" id="redoBtn" title="重做 (Ctrl+Shift+Z)">↷ 重做</button>
     <div class="sp"></div>
+    <button class="btn sm" id="importBtn" title="匯入 .pptx，轉成可以編輯的頁面">匯入 PowerPoint</button>
     <button class="btn sm" id="openBtn">開啟專案</button>
     <button class="btn sm" id="saveBtn">儲存專案</button>
     <button class="btn" id="playBtn">▶ 播放</button>
     <button class="btn pri" id="exportBtn">匯出 PowerPoint</button>
     <input type="file" id="openFile" accept=".json,application/json" hidden>
+    <input type="file" id="pptxFile" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden>
     <input type="file" id="imgFile" accept="image/*" hidden>
     <input type="file" id="styleImg" accept="image/*" hidden>
   </header>
@@ -498,8 +501,8 @@ const SERIES = st => [1,2,3,4,5].map(i=>st["series"+i]);
 const slide = () => deck.slides[cur];
 const selEl = () => selId ? slide().elements.find(e=>e.id===selId) : null;
 const col = (c, st) => !c ? null : c[0]==="@" ? (st[c.slice(1)]||"#888888") : c;
-const fontCss = (f, st) => f==="@title" ? st.cssTitle : st.cssBody;
-const fontPpt = (f, st) => f==="@title" ? st.pptTitle : st.pptBody;
+const fontCss = (f, st) => f==="@title" ? st.cssTitle : f==="@body" || !f ? st.cssBody : `'${f.replace(/'/g,"")}',${st.cssBody}`;
+const fontPpt = (f, st) => f==="@title" ? st.pptTitle : f==="@body" || !f ? st.pptBody : f;
 
 /* ---------- Rendering ---------- */
 const rgba = (hex, a) => { const n = parseInt(hex.slice(1),16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; };
@@ -558,7 +561,7 @@ function renderSlide(sl, host, s, opt={}){
   host.style.width = W*s+"px"; host.style.height = H*s+"px";
   host.style.background = slideBg(sl, st);
   let html = "";
-  for(const d of decor(st, sl.kind, hasPhoto(sl))){
+  for(const d of (sl.imported ? [] : decor(st, sl.kind, hasPhoto(sl)))){
     html += `<div class="dc" style="left:${d.x*s}px;top:${d.y*s}px;width:${Math.max(d.w*s,2)}px;height:${Math.max(d.h*s,2)}px;${d.rot?`transform:rotate(${d.rot}deg);`:""}">${shapeSvg(d, st, s)}</div>`;
   }
   host.innerHTML = html;
@@ -576,7 +579,7 @@ function renderSlide(sl, host, s, opt={}){
     if(opt.hide && opt.hide.has(o.id)) div.classList.add("hid");
     host.appendChild(div);
   }
-  if(st.pageNum !== false && sl.kind==="content" && opt.index != null){
+  if(st.pageNum !== false && sl.kind==="content" && !sl.imported && opt.index != null){
     const n = document.createElement("div"); n.className = "dc";
     n.style.cssText = `right:${.55*s}px;bottom:${.3*s}px;font:700 ${11*s/72}px ${st.cssTitle};color:${col("@muted",st)};letter-spacing:.08em;font-variant-numeric:tabular-nums`;
     n.textContent = String(opt.index+1).padStart(2,"0") + " / " + String(opt.total).padStart(2,"0");
@@ -1287,7 +1290,7 @@ async function rasterImage(o){
   if(o.fade){ g.globalCompositeOperation = "destination-in";
     const dirs = o.fade==="corner" ? ["left","bottom"] : [o.fade];
     for(const d of dirs){ const gr = d==="left" ? g.createLinearGradient(0,0,cw*.42,0) : g.createLinearGradient(0,ch,0,ch*.6); gr.addColorStop(0,"rgba(0,0,0,0)"); gr.addColorStop(1,"rgba(0,0,0,1)"); g.fillStyle = gr; g.fillRect(0,0,cw,ch); } }
-  const alpha = !!(o.fade || o.radius || o.fit==="contain");
+  const alpha = !!(o.fade || o.radius || o.fit==="contain" || /^data:image\/(png|gif|webp|svg)/.test(o.src) || /\.png(\?|$)/i.test(o.src));
   return c.toDataURL(alpha ? "image/png" : "image/jpeg", .88);
 }
 function rasterScrim(o, st){
@@ -1331,7 +1334,7 @@ async function buildPptx(onProgress){
     if(sl.bg) s.background = {color:hx(col(sl.bg, st))};
     else if(bgData) s.background = {data:bgData.replace(/^data:/,"")};
     else s.background = {color:hx(col("@bg", st))};
-    decor(st, sl.kind, hasPhoto(sl)).forEach(d => s.addShape(SH[d.shape]||"rect", shapeOpts(d)));
+    (sl.imported ? [] : decor(st, sl.kind, hasPhoto(sl))).forEach(d => s.addShape(SH[d.shape]||"rect", shapeOpts(d)));
     for(const o of sl.elements){
       const name = "el_"+o.id;
       if(o.type==="shape"){ s.addShape(SH[o.shape]||"rect", Object.assign(shapeOpts(o), {objectName:name})); }
@@ -1339,7 +1342,7 @@ async function buildPptx(onProgress){
       else if(o.type==="image"){
         if(o.src){
           let data; try{ data = await rasterImage(o); }catch(e){ data = null; }
-          if(data){ const opt = {data, x:o.x, y:o.y, w:o.w, h:o.h, objectName:name}; if(o.shadow) opt.shadow = shadowOf(); s.addImage(opt); continue; }
+          if(data){ const opt = {data, x:o.x, y:o.y, w:o.w, h:o.h, objectName:name}; if(o.rot) opt.rotate = o.rot; if(o.shadow) opt.shadow = shadowOf(); s.addImage(opt); continue; }
         }
         s.addText("圖片位置", {x:o.x, y:o.y, w:o.w, h:o.h, objectName:name, align:"center", valign:"middle", fontSize:14, color:hx(col("@muted",st)), fontFace:st.pptBody, fill:{color:hx(col("@surface",st))}, line:{color:hx(col("@muted",st)), width:1, dashType:"dash"}});
       } else {
@@ -1350,11 +1353,12 @@ async function buildPptx(onProgress){
         const opt = {x:o.x, y:o.y, w:o.w, h:o.h, objectName:name, fontFace:fontPpt(o.font, st), fontSize:o.size, color, bold:!!o.bold, italic:!!o.italic, align:o.align, valign:o.valign==="middle"?"middle":o.valign==="bottom"?"bottom":"top", margin:[pl, p, p, p], lineSpacingMultiple:o.lineH||1.25, fit:"none", wrap:true};
         if(fill){ opt.fill = {color:hx(fill), transparency:o.alpha||0}; if(o.radius){ opt.shape = pptx.ShapeType.roundRect; opt.rectRadius = Math.min(o.radius, o.w/2, o.h/2); }
           if(o.alpha) opt.line = {color: darkBg ? "FFFFFF" : "FFFFFF", width:.75, transparency: darkBg ? 85 : 35}; }
+        if(o.rot) opt.rotate = o.rot;
         if(o.shadow) opt.shadow = shadowOf();
         s.addText(lines.length===1 && !o.bullets ? (lines[0]||" ") : runs, opt);
       }
     }
-    if(st.pageNum !== false && sl.kind==="content") s.addText(String(si+1).padStart(2,"0")+" / "+String(deck.slides.length).padStart(2,"0"), {x:W-2.55, y:H-.62, w:2, h:.32, align:"right", valign:"middle", fontSize:11, bold:true, color:hx(col("@muted",st)), fontFace:st.pptTitle, margin:0, charSpacing:1});
+    if(st.pageNum !== false && sl.kind==="content" && !sl.imported) s.addText(String(si+1).padStart(2,"0")+" / "+String(deck.slides.length).padStart(2,"0"), {x:W-2.55, y:H-.62, w:2, h:.32, align:"right", valign:"middle", fontSize:11, bold:true, color:hx(col("@muted",st)), fontFace:st.pptTitle, margin:0, charSpacing:1});
     if(sl.notes) s.addNotes(sl.notes);
   }
   const buf = await pptx.write({outputType:"arraybuffer"});
@@ -1429,6 +1433,241 @@ $("#openBtn").onclick = () => { $("#openFile").value = ""; $("#openFile").click(
 $("#openFile").onchange = (e) => { const f = e.target.files[0]; if(!f) return; const r = new FileReader();
   r.onload = () => { try{ const d = JSON.parse(r.result); if(!d.slides || !d.slides.length) throw 0; change(()=>{ deck = {title:d.title||"簡報", styleId:d.styleId||"chcue", customStyles:d.customStyles||[], slides:d.slides}; cur = 0; selId = null; }); toast("已開啟「"+deck.title+"」"); }catch(err){ toast("這不是簡報工坊的專案檔"); } };
   r.readAsText(f); };
+/* ---------- Import PowerPoint (.pptx) ---------- */
+const EMU = 914400;
+const PRESET_EFFECT = {1:"appear", 2:"fly", 10:"fade", 16:"fade", 22:"wipe", 42:"rise", 47:"rise", 53:"zoom", 23:"zoom", 21:"wipe", 12:"wipe"};
+const SHAPE_MAP = {rect:"rect", roundRect:"roundRect", snipRoundRect:"roundRect", round2SameRect:"roundRect", ellipse:"ellipse", triangle:"triangle", rtTriangle:"triangle", hexagon:"hexagon", line:"line", straightConnector1:"line"};
+async function importPptx(file){
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const P = new DOMParser();
+  const xml = async p => { const f = zip.file(p); return f ? P.parseFromString(await f.async("string"), "application/xml") : null; };
+  const kids = (n, name) => n ? [...n.children].filter(c => c.localName === name) : [];
+  const kid = (n, name) => kids(n, name)[0] || null;
+  const desc = (n, name) => n ? n.getElementsByTagNameNS("*", name)[0] || null : null;
+  const resolve = (base, target) => { if(target.startsWith("/")) return target.slice(1); const parts = base.split("/"); parts.pop(); for(const t of target.split("/")){ if(t==="..") parts.pop(); else if(t!==".") parts.push(t); } return parts.join("/"); };
+  const rels = async (path) => { const d = await xml(path.replace(/([^/]+)$/, "_rels/$1.rels")); const m = {}; if(d) for(const r of d.getElementsByTagNameNS("*","Relationship")) m[r.getAttribute("Id")] = {target:resolve(path, r.getAttribute("Target")), type:r.getAttribute("Type")||"", external:r.getAttribute("TargetMode")==="External"}; return m; };
+
+  const pres = await xml("ppt/presentation.xml"); if(!pres) throw new Error("找不到投影片內容，這可能不是 PowerPoint 檔");
+  const presRels = await rels("ppt/presentation.xml");
+  const sz = desc(pres, "sldSz"), sw = +sz.getAttribute("cx")/EMU, sh = +sz.getAttribute("cy")/EMU;
+  const k = Math.min(W/sw, H/sh), ox = (W - sw*k)/2, oy = (H - sh*k)/2;
+
+  // theme colours
+  const themeRel = Object.values(presRels).find(r => r.type.endsWith("/theme"));
+  const theme = themeRel ? await xml(themeRel.target) : null, scheme = {};
+  if(theme){ const cs = desc(theme, "clrScheme"); if(cs) for(const c of cs.children){ const v = kid(c,"srgbClr"), s = kid(c,"sysClr"); scheme[c.localName] = "#" + (v ? v.getAttribute("val") : s ? (s.getAttribute("lastClr")||"000000") : "000000"); } }
+  const alias = {tx1:"dk1", bg1:"lt1", tx2:"dk2", bg2:"lt2"};
+  const hexToRgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
+  const rgbToHex = a => "#" + a.map(v => Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,"0")).join("").toUpperCase();
+  function colorOf(node){
+    if(!node) return null;
+    let c = null, base = null;
+    for(const t of ["srgbClr","schemeClr","sysClr","prstClr"]){ base = kid(node, t); if(base) break; }
+    if(!base) return null;
+    if(base.localName==="srgbClr") c = "#" + base.getAttribute("val");
+    else if(base.localName==="schemeClr"){ const v = base.getAttribute("val"); c = scheme[alias[v]||v] || "#000000"; }
+    else if(base.localName==="sysClr") c = "#" + (base.getAttribute("lastClr") || "000000");
+    else c = ({black:"#000000", white:"#FFFFFF", red:"#FF0000", blue:"#0000FF", green:"#008000", yellow:"#FFFF00", gray:"#808080"})[base.getAttribute("val")] || "#000000";
+    let rgb = hexToRgb(c.toUpperCase()), alpha = 0;
+    for(const m of base.children){ const v = +m.getAttribute("val")/100000;
+      if(m.localName==="lumMod") rgb = rgb.map(x=>x*v);
+      else if(m.localName==="lumOff") rgb = rgb.map(x=>x+255*v);
+      else if(m.localName==="tint") rgb = rgb.map(x=>x+(255-x)*(1-v));
+      else if(m.localName==="shade") rgb = rgb.map(x=>x*v);
+      else if(m.localName==="alpha") alpha = Math.round((1-v)*100); }
+    return {hex:rgbToHex(rgb), alpha};
+  }
+  const fillOf = spPr => { if(!spPr) return undefined; if(kid(spPr,"noFill")) return null; const sf = kid(spPr,"solidFill"); if(sf) return colorOf(sf); const gf = kid(spPr,"gradFill"); if(gf){ const gs = desc(gf,"gs"); return gs ? colorOf(gs) : undefined; } return undefined; };
+  const lineOf = spPr => { const ln = spPr && kid(spPr,"ln"); if(!ln || kid(ln,"noFill")) return null; const c = colorOf(kid(ln,"solidFill")); if(!c) return null; return {hex:c.hex, w:(+ln.getAttribute("w")||12700)/12700}; };
+
+  // media → data URL, shrunk and cropped where needed
+  const mediaCache = {};
+  async function media(path, crop){
+    const key = path + JSON.stringify(crop||{});
+    if(key in mediaCache) return mediaCache[key];
+    const f = zip.file(path); if(!f) return mediaCache[key] = null;
+    const ext = path.split(".").pop().toLowerCase();
+    const mime = {png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg", gif:"image/gif", svg:"image/svg+xml", webp:"image/webp", bmp:"image/bmp"}[ext];
+    if(!mime) return mediaCache[key] = null;
+    const url = `data:${mime};base64,` + await f.async("base64");
+    if(ext==="svg" || ext==="gif") return mediaCache[key] = url;
+    try{
+      const img = await loadImg(url);
+      const c0 = crop || {l:0,t:0,r:0,b:0}, sx = img.width*c0.l, sy = img.height*c0.t, sw0 = img.width*(1-c0.l-c0.r), sh0 = img.height*(1-c0.t-c0.b);
+      const s = Math.min(1, 1800/Math.max(sw0, sh0));
+      if(s===1 && !crop && url.length < 1400000) return mediaCache[key] = url;
+      const c = document.createElement("canvas"); c.width = Math.max(1,Math.round(sw0*s)); c.height = Math.max(1,Math.round(sh0*s));
+      c.getContext("2d").drawImage(img, sx, sy, sw0, sh0, 0, 0, c.width, c.height);
+      return mediaCache[key] = c.toDataURL(ext==="png" ? "image/png" : "image/jpeg", .86);
+    }catch(e){ return mediaCache[key] = url; }
+  }
+
+  // placeholder geometry inheritance
+  const phKey = sp => { const ph = desc(kid(sp,"nvSpPr")||kid(sp,"nvPicPr")||sp, "ph"); return ph ? {type:ph.getAttribute("type")||"body", idx:ph.getAttribute("idx")} : null; };
+  function phIndex(doc){ const m = []; if(!doc) return m; for(const sp of doc.getElementsByTagNameNS("*","sp")){ const p = phKey(sp); if(p) m.push({p, sp}); } return m; }
+  const findPh = (list, p) => list.find(e => p.idx!=null && e.p.idx===p.idx) || list.find(e => e.p.type===p.type || (p.type==="ctrTitle"&&e.p.type==="title") || (p.type==="subTitle"&&e.p.type==="body"));
+  const xfrmOf = sp => { const spPr = kid(sp,"spPr") || kid(sp,"grpSpPr"); return spPr ? kid(spPr,"xfrm") : null; };
+
+  const sldIds = [...desc(pres,"sldIdLst").children];
+  const slides = [], warnings = new Set();
+  for(const sid of sldIds){
+    const rid = sid.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","id") || sid.getAttribute("r:id");
+    const path = presRels[rid] && presRels[rid].target; if(!path) continue;
+    const doc = await xml(path), sRels = await rels(path);
+    const layRel = Object.values(sRels).find(r => r.type.endsWith("/slideLayout"));
+    const layDoc = layRel ? await xml(layRel.target) : null, layRels = layRel ? await rels(layRel.target) : {};
+    const mRel = Object.values(layRels).find(r => r.type.endsWith("/slideMaster"));
+    const mDoc = mRel ? await xml(mRel.target) : null, mRels = mRel ? await rels(mRel.target) : {};
+    const layPh = phIndex(layDoc), mPh = phIndex(mDoc);
+    const els = [], spidMap = {};
+    let bgColor = null;
+
+    const T0 = {a:1, b:0, c:0, d:1, e:0, f:0};
+    const apply = (t, x, y) => [t.a*x + t.e, t.d*y + t.f];
+    async function walk(tree, t, relMap, isTemplate){
+      for(const n of tree.children){
+        const ln = n.localName;
+        if(ln==="grpSp"){
+          const x = desc(kid(n,"grpSpPr"),"xfrm"); let t2 = t;
+          if(x){ const off = kid(x,"off"), ext = kid(x,"ext"), co = kid(x,"chOff"), ce = kid(x,"chExt");
+            const sx = (+ext.getAttribute("cx")||1)/(+ce.getAttribute("cx")||1), sy = (+ext.getAttribute("cy")||1)/(+ce.getAttribute("cy")||1);
+            t2 = {a:t.a*sx, d:t.d*sy, e:t.a*(+off.getAttribute("x") - sx*+co.getAttribute("x")) + t.e, f:t.d*(+off.getAttribute("y") - sy*+co.getAttribute("y")) + t.f}; }
+          const before = els.length; await walk(n, t2, relMap, isTemplate);
+          const gid = desc(kid(n,"nvGrpSpPr"),"cNvPr"); if(gid && !isTemplate) spidMap[gid.getAttribute("id")] = els.slice(before).map(e=>e.id);
+          continue;
+        }
+        if(!["sp","pic","cxnSp","graphicFrame"].includes(ln)) continue;
+        const ph = phKey(n);
+        if(isTemplate && ph) continue;            // layout/master placeholders are prompts, not content
+        let xf = ln==="graphicFrame" ? kid(n,"xfrm") : xfrmOf(n);
+        let inherited = null;
+        if(!xf && ph){ inherited = findPh(layPh, ph) || findPh(mPh, ph); if(!inherited && layPh.length) inherited = findPh(mPh, ph); if(inherited) xf = xfrmOf(inherited.sp) || (findPh(mPh, ph) && xfrmOf(findPh(mPh, ph).sp)); }
+        if(!xf) continue;
+        const off = kid(xf,"off"), ext = kid(xf,"ext"); if(!off || !ext) continue;
+        const [x0, y0] = apply(t, +off.getAttribute("x"), +off.getAttribute("y"));
+        const w0 = +ext.getAttribute("cx")*t.a, h0 = +ext.getAttribute("cy")*t.d;
+        const box = {x:+(ox + x0/EMU*k).toFixed(3), y:+(oy + y0/EMU*k).toFixed(3), w:+(w0/EMU*k).toFixed(3), h:+(h0/EMU*k).toFixed(3)};
+        const rot = (+xf.getAttribute("rot")||0)/60000; if(rot) box.rot = +rot.toFixed(1);
+        const cNvPr = desc(n, "cNvPr"), spid = cNvPr && cNvPr.getAttribute("id");
+        const before = els.length;
+        if(ln==="graphicFrame"){
+          const tbl = desc(n,"tbl");
+          if(tbl){ const rows = [...tbl.getElementsByTagNameNS("*","tr")].map(tr => [...tr.getElementsByTagNameNS("*","tc")].map(tc => [...tc.getElementsByTagNameNS("*","t")].map(x=>x.textContent).join("")).join("　|　"));
+            els.push(T(Object.assign({text:rows.join("\n"), size:14, color:"#222222", font:"Microsoft JhengHei", lineH:1.5}, box))); warnings.add("表格已轉成文字"); }
+          else warnings.add("圖表、SmartArt 無法匯入，已略過");
+        } else if(ln==="pic"){
+          const blip = desc(n,"blip"), rid2 = blip && (blip.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","embed") || blip.getAttribute("r:embed"));
+          const rel = rid2 && relMap[rid2];
+          const sr = desc(n,"srcRect"); const crop = sr && ["l","t","r","b"].some(a=>sr.getAttribute(a)) ? Object.fromEntries(["l","t","r","b"].map(a=>[a, (+sr.getAttribute(a)||0)/100000])) : null;
+          const src = rel && !rel.external ? await media(rel.target, crop) : null;
+          if(src) els.push(I(Object.assign({src}, box))); else warnings.add("部分圖片格式（例如 EMF）無法顯示，已略過");
+        } else {
+          const spPr = kid(n,"spPr"), geom = desc(spPr,"prstGeom"), prst = geom ? geom.getAttribute("prst") : (ln==="cxnSp" ? "line" : "rect");
+          const shape = SHAPE_MAP[prst] || (ln==="cxnSp" ? "line" : "rect");
+          let fill = fillOf(spPr), line = lineOf(spPr);
+          const style = kid(n,"style");
+          if(fill===undefined && style){ const fr = kid(style,"fillRef"); if(fr && +fr.getAttribute("idx")>0) fill = colorOf(fr); }
+          if(!line && style && shape==="line"){ const lr = kid(style,"lnRef"); if(lr) line = {hex:(colorOf(lr)||{hex:"#000000"}).hex, w:1}; }
+          if(fill===undefined) fill = null;
+          const txBody = kid(n,"txBody");
+          const paras = txBody ? kids(txBody,"p") : [];
+          const text = paras.map(p => [...p.children].map(r => r.localName==="r" ? (desc(r,"t")||{}).textContent||"" : r.localName==="br" ? "\n" : r.localName==="fld" ? (desc(r,"t")||{}).textContent||"" : "").join("")).join("\n").replace(/\s+$/,"");
+          const radius = shape==="roundRect" ? Math.min(box.w, box.h)*.16 : 0;
+          const ARROW = {rightArrow:90, chevron:90, homePlate:90, leftArrow:270, downArrow:180, upArrow:0, isoscelesTriangle:0};
+          if(prst in ARROW && !(txBody && txBody.textContent.trim())){
+            const r = ARROW[prst], swap = r % 180 !== 0, cx = box.x + box.w/2, cy = box.y + box.h/2, w = swap ? box.h : box.w, h = swap ? box.w : box.h;
+            els.push(S({x:+(cx-w/2).toFixed(3), y:+(cy-h/2).toFixed(3), w:+w.toFixed(3), h:+h.toFixed(3), rot:((box.rot||0)+r)%360, shape:"triangle", radius:0, fill: fill ? fill.hex : null, alpha: fill ? fill.alpha : 0, line: line ? line.hex : null, lineW: line ? line.w : 1}));
+          }
+          else if(shape==="line"){
+            const horiz = box.w >= box.h;
+            els.push(S(Object.assign({}, box, horiz ? {y:+(box.y+box.h/2).toFixed(3), h:0} : {x:+(box.x+box.w/2).toFixed(3), w:0}, {shape:"line", fill:null, line:line?line.hex:"#000000", lineW:line?line.w:1})));
+          }
+          else if(text.trim()){
+            // text: take formatting from the first run that has any
+            const rPr = [...txBody.getElementsByTagNameNS("*","rPr")].find(r=>r.getAttribute("sz")||desc(r,"solidFill")) || desc(txBody,"rPr") || desc(txBody,"defRPr");
+            const inhSp = inherited ? inherited.sp : (ph ? (findPh(layPh, ph)||findPh(mPh, ph)||{}).sp : null);
+            const inhR = inhSp ? (desc(inhSp,"defRPr") || desc(inhSp,"rPr")) : null;
+            const mTx = mDoc && desc(mDoc, ph && /title/i.test(ph.type) ? "titleStyle" : "bodyStyle"), mR = mTx ? desc(mTx,"defRPr") : null;
+            const pick = a => (rPr && rPr.getAttribute(a)) || (inhR && inhR.getAttribute(a)) || (ph && mR && mR.getAttribute(a));
+            const scale = (() => { const af = desc(kid(txBody,"bodyPr"),"normAutofit"); return af && af.getAttribute("fontScale") ? +af.getAttribute("fontScale")/100000 : 1; })();
+            let size = (+pick("sz")||1800)/100*scale*k;
+            const colorNode = (rPr && desc(rPr,"solidFill")) || (inhR && desc(inhR,"solidFill")) || (ph && mR && desc(mR,"solidFill"));
+            const color = colorNode ? colorOf(colorNode).hex : (fill && lum(fill.hex) < .45 ? "#FFFFFF" : (scheme.dk1||"#000000"));
+            const latin = (rPr && (desc(rPr,"ea")||desc(rPr,"latin"))) || (inhR && (desc(inhR,"ea")||desc(inhR,"latin")));
+            let font = latin ? latin.getAttribute("typeface") : "";
+            if(!font || font.startsWith("+")) font = ph && /title/i.test(ph.type) ? "@title" : "@body";
+            const pPr = desc(txBody,"pPr"), algn = pPr && pPr.getAttribute("algn");
+            const bodyPr = kid(txBody,"bodyPr") || (inhSp && desc(inhSp,"bodyPr")), anchor = bodyPr && bodyPr.getAttribute("anchor");
+            const lnPct = desc(txBody,"lnSpc"), pct = lnPct && desc(lnPct,"spcPct");
+            const bullets = !!desc(txBody,"buChar") || (ph && ph.type==="body" && !desc(txBody,"buNone") && paras.length>1);
+            const ins = a => bodyPr && bodyPr.getAttribute(a) != null ? +bodyPr.getAttribute(a)/EMU*k : (a[0]==="l"||a[0]==="r" ? .1 : .05)*k;
+            els.push(T(Object.assign({}, box, {text, size:+size.toFixed(1), bold:pick("b")==="1", italic:pick("i")==="1", color, font,
+              align: algn==="ctr" ? "center" : algn==="r" ? "right" : "left", valign: anchor==="ctr" ? "middle" : anchor==="b" ? "bottom" : "top",
+              fill: fill ? fill.hex : null, alpha: fill ? fill.alpha : 0, radius, pad:+ins("tIns").toFixed(3), padL:+ins("lIns").toFixed(3),
+              lineH: pct ? Math.max(.8, +pct.getAttribute("val")/100000*1.15) : 1.15, bullets})));
+            if(line) els.splice(els.length-1, 0, S(Object.assign({}, box, {shape: radius ? "roundRect" : "rect", radius, fill:null, line:line.hex, lineW:line.w})));
+          } else if(fill || line){
+            els.push(S(Object.assign({}, box, {shape, radius, fill: fill ? fill.hex : null, alpha: fill ? fill.alpha : 0, line: line ? line.hex : null, lineW: line ? line.w : 1})));
+          }
+        }
+        if(spid && !isTemplate && els.length > before) spidMap[spid] = els.slice(before).map(e=>e.id);
+      }
+    }
+    // background: slide, else layout, else master
+    let bgImg = null;
+    for(const [d, rm] of [[doc, sRels], [layDoc, layRels], [mDoc, mRels]]){
+      const bg = d && desc(d, "bg"); if(!bg) continue;
+      const bgPr = kid(bg,"bgPr");
+      if(bgPr){ const sf = kid(bgPr,"solidFill"), bf = kid(bgPr,"blipFill"), gf = kid(bgPr,"gradFill");
+        if(bf){ const b = desc(bf,"blip"), r = b && rm[b.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships","embed") || b.getAttribute("r:embed")]; if(r) bgImg = await media(r.target); }
+        else if(sf) bgColor = colorOf(sf).hex; else if(gf){ const gs = desc(gf,"gs"); if(gs) bgColor = colorOf(gs).hex; } }
+      else { const ref = kid(bg,"bgRef"); if(ref){ const c = colorOf(ref); if(c) bgColor = c.hex; } }
+      break;
+    }
+    if(bgImg) els.push(I({src:bgImg, x:0, y:0, w:W, h:H}));
+    const showMaster = !(layDoc && layDoc.documentElement.getAttribute("showMasterSp")==="0") && doc.documentElement.getAttribute("showMasterSp")!=="0";
+    if(mDoc && showMaster) await walk(desc(mDoc,"spTree"), T0, mRels, true);
+    if(layDoc) await walk(desc(layDoc,"spTree"), T0, layRels, true);
+    await walk(desc(doc,"spTree"), T0, sRels, false);
+
+    // click animations
+    const timing = desc(doc, "timing");
+    if(timing){
+      let order = 0;
+      for(const ctn of timing.getElementsByTagNameNS("*","cTn")){
+        if(ctn.getAttribute("presetClass")!=="entr") continue;
+        const nt = ctn.getAttribute("nodeType");
+        if(nt==="clickEffect" || order===0) order++;
+        const tg = desc(ctn,"spTgt"); if(!tg) continue;
+        const ids = spidMap[tg.getAttribute("spid")] || [];
+        const eff = PRESET_EFFECT[+ctn.getAttribute("presetID")] || "fade";
+        for(const id of ids){ const e = els.find(x=>x.id===id); if(e && !e.anim) e.anim = {effect:eff, order}; }
+      }
+    }
+    // speaker notes
+    let notes = "";
+    const nRel = Object.values(sRels).find(r => r.type.endsWith("/notesSlide"));
+    if(nRel){ const nd = await xml(nRel.target);
+      if(nd) for(const sp of nd.getElementsByTagNameNS("*","sp")){ const p = phKey(sp); if(p && p.type==="body"){ notes = kids(kid(sp,"txBody"),"p").map(p => [...p.getElementsByTagNameNS("*","t")].map(t=>t.textContent).join("")).join("\n").trim(); } } }
+    const sl = {id:uid(), layout:"imported", kind:"content", imported:true, bg:bgColor || "#FFFFFF", notes, elements:els};
+    compact(sl); slides.push(sl);
+  }
+  return {slides, warnings:[...warnings], ratio: Math.abs(sw/sh - 16/9) > .02 ? `${sw.toFixed(2)} x ${sh.toFixed(2)} 英吋` : ""};
+}
+
+$("#importBtn").onclick = () => { $("#pptxFile").value = ""; $("#pptxFile").click(); };
+$("#pptxFile").onchange = async (e) => {
+  const f = e.target.files[0]; if(!f) return;
+  const b = $("#importBtn"), t0 = b.textContent; b.disabled = true; b.textContent = "匯入中…";
+  try{
+    if(typeof JSZip==="undefined") throw new Error("匯入元件還沒載入，請重新整理頁面");
+    const r = await importPptx(f);
+    if(!r.slides.length) throw new Error("檔案裡沒有找到投影片");
+    change(()=>{ deck = {title:f.name.replace(/\.pptx$/i,""), styleId:deck.styleId, customStyles:deck.customStyles||[], slides:r.slides}; cur = 0; selId = null; });
+    toast(`已匯入 ${r.slides.length} 頁` + (r.warnings.length ? "；" + r.warnings.join("；") : "") + (r.ratio ? `；原尺寸 ${r.ratio}，已等比放進 16:9` : ""));
+  }catch(err){ console.error(err); toast("匯入失敗：" + (err.message || "無法讀取這個檔案")); }
+  finally{ b.disabled = false; b.textContent = t0; }
+};
 $("#deckTitle").onchange = (e) => change(()=>{ deck.title = e.target.value || "未命名簡報"; });
 
 /* ---------- misc ---------- */
