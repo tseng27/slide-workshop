@@ -1,0 +1,1445 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>*,*::before,*::after{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;font-size:14px}img{max-width:100%}[hidden]{display:none!important}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+</head>
+<body>
+<title>簡報工坊</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@500;700;900&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: three-pane editor — slide rail | stage | inspector; tokens drive the app chrome, not the slides */
+:root{
+  --bg:#EEF0F3; --panel:#FFFFFF; --line:#DADDE3; --ink:#1B1E24; --sub:#5E6572; --hover:#F3F4F7;
+  --brand:#2B59C3; --brand-ink:#FFFFFF; --sel:#2B59C3; --warn:#B4441C; --ok:#21804A;
+  --stage:#DCE0E6;
+  --ui:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
+  --mono:"Space Grotesk",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#15181D; --panel:#1E2228; --line:#323843; --ink:#E7EAF0; --sub:#9AA2B1; --hover:#272C34;
+  --brand:#7FA2F0; --brand-ink:#0E1420; --sel:#7FA2F0; --warn:#F08B62; --ok:#6FCF97; --stage:#101317; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#15181D; --panel:#1E2228; --line:#323843; --ink:#E7EAF0; --sub:#9AA2B1; --hover:#272C34;
+  --brand:#7FA2F0; --brand-ink:#0E1420; --sel:#7FA2F0; --warn:#F08B62; --ok:#6FCF97; --stage:#101317; color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:14px;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.app{display:grid;grid-template-rows:auto 1fr;height:100%}
+/* top bar */
+.top{display:flex;align-items:center;gap:10px;padding-block:8px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{font-weight:900;letter-spacing:.04em;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.logo i{display:inline-block;width:22px;height:14px;border-radius:3px;background:var(--brand);position:relative}
+.logo i::after{content:"";position:absolute;left:5px;top:4px;width:7px;height:2px;background:var(--brand-ink);box-shadow:0 4px 0 var(--brand-ink)}
+#deckTitle{border:1px solid transparent;background:transparent;border-radius:6px;padding:5px 8px;min-width:0;flex:1 1 180px;max-width:420px;font-weight:500}
+#deckTitle:hover,#deckTitle:focus{border-color:var(--line);background:var(--hover)}
+.sp{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px 11px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn.pri{background:var(--brand);color:var(--brand-ink);border-color:var(--brand);font-weight:700}
+.btn.pri:hover{filter:brightness(1.06)}
+.btn.sm{padding:4px 8px;font-size:13px}
+.btn.on{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.btn:disabled{opacity:.45;cursor:default}
+.ic{width:16px;height:16px;flex:none}
+/* main grid */
+.main{display:grid;grid-template-columns:196px minmax(0,1fr) 320px;min-height:0}
+.main>*{min-width:0}
+.rail{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.rail-head{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);font-size:12px;color:var(--sub);letter-spacing:.06em}
+.thumbs{overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px;flex:1}
+.th{display:grid;grid-template-columns:18px 1fr;gap:6px;align-items:start}
+.th .n{font:500 11px var(--mono);color:var(--sub);padding-top:2px;text-align:right}
+.th .box{border:2px solid transparent;border-radius:6px;overflow:hidden;cursor:pointer;position:relative;box-shadow:0 0 0 1px var(--line)}
+.th.cur .box{border-color:var(--sel)}
+.th .tools{display:none;position:absolute;right:3px;top:3px;gap:2px}
+.th:hover .tools,.th.cur .tools{display:flex}
+.th .tools button{border:0;background:rgba(20,22,28,.72);color:#fff;border-radius:4px;width:20px;height:20px;padding:0;font-size:12px;line-height:20px}
+.th.drop .box{box-shadow:0 -3px 0 var(--sel)}
+.addslide{margin:0 12px 12px}
+/* stage */
+.center{display:flex;flex-direction:column;min-width:0;min-height:0}
+.toolbar{display:flex;gap:6px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.toolbar .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.stagewrap{flex:1;min-height:0;background:var(--stage);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;padding:24px}
+#stage{position:relative;box-shadow:0 8px 30px rgba(0,0,0,.18);touch-action:none}
+.hint{position:absolute;left:14px;bottom:10px;font-size:12px;color:var(--sub)}
+/* slide rendering */
+.slide{position:relative;overflow:hidden;user-select:none}
+.slide .el,.slide .dc{position:absolute;box-sizing:border-box}
+.slide svg{display:block;width:100%;height:100%;overflow:visible}
+.slide .tb{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
+.slide .tx{white-space:pre-wrap;word-break:break-word;outline:none}
+.slide .tx.bul>div{position:relative;padding-left:1.05em}
+.slide .tx.bul>div::before{content:"";position:absolute;left:.15em;top:.52em;width:.34em;height:.34em;border-radius:50%;background:var(--bulc,currentColor)}
+.slide .img{width:100%;height:100%;background-size:cover;background-position:center}
+.slide .ph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.4em;border:2px dashed currentColor;box-sizing:border-box;opacity:.55;font-size:var(--phs,14px)}
+.editing .el{cursor:move}
+.editing .el.txt-edit{cursor:text}
+.editing .el:hover{outline:1px dashed rgba(43,89,195,.6)}
+#selbox{position:absolute;border:1.5px solid var(--sel);pointer-events:none;z-index:50}
+#selbox .h{position:absolute;width:10px;height:10px;background:#fff;border:1.5px solid var(--sel);border-radius:2px;pointer-events:auto;box-sizing:border-box}
+.guide{position:absolute;background:#E8398A;z-index:49;pointer-events:none}
+.anim-badge{position:absolute;top:-10px;left:-10px;min-width:20px;height:20px;border-radius:10px;background:var(--sel);color:#fff;font:700 11px/20px var(--mono);text-align:center;z-index:51;pointer-events:none;padding:0 4px;box-sizing:border-box}
+/* inspector */
+.insp{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:transparent;padding:11px 4px;font-weight:500;color:var(--sub);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--brand)}
+.pane{overflow:auto;padding:14px 16px 28px;flex:1;display:flex;flex-direction:column;gap:16px}
+.grp{display:flex;flex-direction:column;gap:8px}
+.grp>h4{margin:0;font-size:12px;letter-spacing:.08em;color:var(--sub);font-weight:700}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.row>label{font-size:12px;color:var(--sub);min-width:40px}
+.fld{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:5px 7px;min-width:0}
+input.fld[type=number]{width:64px;font-variant-numeric:tabular-nums}
+textarea.fld{width:100%;box-sizing:border-box;resize:vertical;line-height:1.5}
+select.fld{padding:5px 4px}
+.muted{color:var(--sub);font-size:12px;line-height:1.55}
+.styles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sc{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel);padding:0;text-align:left}
+.sc.on{outline:2px solid var(--sel);outline-offset:1px}
+.sc .sw{aspect-ratio:16/9;position:relative;overflow:hidden}
+.sc .nm{padding:6px 8px;font-size:12px;font-weight:700;display:block}
+.sc .ds{padding:0 8px 7px;font-size:11px;color:var(--sub);display:block;line-height:1.4}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chip{width:24px;height:24px;border-radius:50%;border:1px solid var(--line);padding:0;position:relative}
+.chip.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--sel)}
+.chip.none{background:linear-gradient(135deg,transparent 45%,#D33 45%,#D33 55%,transparent 55%),var(--panel)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:5px 9px;font-size:13px}
+.seg button.on{background:var(--brand);color:var(--brand-ink)}
+.alist{display:flex;flex-direction:column;gap:6px;counter-reset:a}
+.ai{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:7px;padding:6px 8px;cursor:pointer}
+.ai.on{border-color:var(--sel)}
+.ai b{font:700 12px var(--mono);color:var(--brand)}
+.ai span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;min-width:0}
+.status{font-size:12px;padding:8px 10px;border-radius:6px;background:var(--hover);line-height:1.5}
+.status.err{color:var(--warn)}
+.status.ok{color:var(--ok)}
+.pop{position:absolute;z-index:80;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.22);padding:12px;display:grid;grid-template-columns:repeat(3,120px);gap:8px}
+.pop button{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px;display:flex;flex-direction:column;gap:5px;align-items:stretch;font-size:12px}
+.pop button:hover{border-color:var(--sel)}
+.pop .lp{aspect-ratio:16/9;border-radius:4px;background:var(--hover);position:relative;overflow:hidden}
+.toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:9px 16px;border-radius:8px;z-index:200;font-size:13px;max-width:80vw}
+/* presenter */
+#show{position:fixed;inset:0;background:#000;z-index:300;display:flex;align-items:center;justify-content:center;cursor:none}
+#show .bar{position:absolute;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));color:#999;font:12px var(--mono);cursor:default}
+.slide .el.hid{visibility:hidden}
+.slide .el.in-fade{animation:aFade .55s ease both}
+.slide .el.in-rise{animation:aRise .6s cubic-bezier(.2,.7,.2,1) both}
+.slide .el.in-fly{animation:aFly .6s cubic-bezier(.2,.7,.2,1) both}
+.slide .el.in-zoom{animation:aZoom .5s cubic-bezier(.2,.7,.3,1.2) both}
+.slide .el.in-wipe{animation:aWipe .6s ease both}
+@keyframes aFade{from{opacity:0}}
+@keyframes aRise{from{opacity:0;transform:translateY(6%)}}
+@keyframes aFly{from{transform:translateY(var(--flyd,120%))}}
+@keyframes aZoom{from{opacity:0;transform:scale(.3)}}
+@keyframes aWipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@media (prefers-reduced-motion: reduce){.slide .el[class*="in-"]{animation-duration:.01s}}
+/* narrow screens: stack */
+@media (max-width: 1000px){
+  body{overflow:auto}
+  .app{height:auto;min-height:100%}
+  .main{grid-template-columns:1fr;grid-template-rows:auto auto auto}
+  .rail{border-right:0;border-bottom:1px solid var(--line)}
+  .thumbs{flex-direction:row;overflow-x:auto;max-height:none}
+  .th{min-width:150px}
+  .stagewrap{min-height:260px;padding:14px}
+  .insp{border-left:0;border-top:1px solid var(--line)}
+  .pane{max-height:none}
+  .hint{display:none}
+  .pop{grid-template-columns:repeat(2,minmax(0,120px))}
+}
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="logo"><i></i>簡報工坊</div>
+    <input id="deckTitle" aria-label="簡報名稱">
+    <button class="btn sm" id="undoBtn" title="復原 (Ctrl+Z)">↶ 復原</button>
+    <button class="btn sm" id="redoBtn" title="重做 (Ctrl+Shift+Z)">↷ 重做</button>
+    <div class="sp"></div>
+    <button class="btn sm" id="openBtn">開啟專案</button>
+    <button class="btn sm" id="saveBtn">儲存專案</button>
+    <button class="btn" id="playBtn">▶ 播放</button>
+    <button class="btn pri" id="exportBtn">匯出 PowerPoint</button>
+    <input type="file" id="openFile" accept=".json,application/json" hidden>
+    <input type="file" id="imgFile" accept="image/*" hidden>
+    <input type="file" id="styleImg" accept="image/*" hidden>
+  </header>
+  <div class="main">
+    <aside class="rail">
+      <div class="rail-head"><span>頁面</span><span id="slideCount"></span></div>
+      <div class="thumbs" id="thumbs"></div>
+      <button class="btn addslide" id="addSlideBtn">＋ 新增頁面</button>
+    </aside>
+    <section class="center">
+      <div class="toolbar">
+        <button class="btn sm" data-add="text">T 文字</button>
+        <button class="btn sm" data-add="rect">▭ 方塊</button>
+        <button class="btn sm" data-add="roundRect">▢ 圓角</button>
+        <button class="btn sm" data-add="ellipse">◯ 圓形</button>
+        <button class="btn sm" data-add="triangle">△ 三角</button>
+        <button class="btn sm" data-add="line">— 線條</button>
+        <button class="btn sm" data-add="image">🖼 圖片</button>
+        <button class="btn sm" data-add="scrim" title="在照片上加一層漸層，讓文字更清楚">▤ 遮罩</button>
+        <span class="sep"></span>
+        <button class="btn sm" id="dupBtn" title="複製 (Ctrl+D)">複製</button>
+        <button class="btn sm" id="delBtn" title="刪除 (Delete)">刪除</button>
+        <button class="btn sm" id="fwdBtn" title="移到最上層">上移一層</button>
+        <button class="btn sm" id="bwdBtn" title="移到最下層">下移一層</button>
+      </div>
+      <div class="stagewrap" id="stagewrap">
+        <div id="stage"></div>
+        <div class="hint">拖曳移動・拉角落縮放・雙擊編輯文字・可直接貼上圖片</div>
+      </div>
+    </section>
+    <aside class="insp">
+      <div class="tabs" role="tablist">
+        <button data-tab="style" class="on">風格</button>
+        <button data-tab="props">屬性</button>
+        <button data-tab="anim">動畫</button>
+        <button data-tab="content">內容</button>
+      </div>
+      <div class="pane" id="pane"></div>
+    </aside>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js"></script>
+<script>
+"use strict";
+const W = 13.333, H = 7.5;
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 9);
+const clone = o => JSON.parse(JSON.stringify(o));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ---------- Styles ---------- */
+const SANS = "'Noto Sans TC','Microsoft JhengHei',sans-serif";
+const SERIF = "'Noto Serif TC','PMingLiU',serif";
+const GROT = "'Space Grotesk','Noto Sans TC',sans-serif";
+const base = {coverAlign:"left", cssTitle:SANS, cssBody:SANS, pptTitle:"Microsoft JhengHei", pptBody:"Microsoft JhengHei", glass:18, shadow:true};
+const BUILTIN = [
+  Object.assign({}, base, {id:"dusk", name:"藝廊暮光", desc:"你新設計版的靛藍與柔光，搭配照片", bg:"#F4F5FC", bg2:"#D9DEF3", title:"#1B1F4D", text:"#2B3060", accent:"#3D449A", accent2:"#F2B33D", surface:"#FFFFFF", muted:"#7479A3", onAccent:"#FFFFFF", badge:"#23285E", badgeText:"#FFFFFF", badgeNum:"#4A52B5", badgeNumText:"#FFFFFF", series1:"#F0B640", series2:"#4F8FE3", series3:"#2FAE96", series4:"#8A6BDB", series5:"#DE6F92", decor:"dusk"}),
+  Object.assign({}, base, {id:"chcue", name:"講座黃", desc:"黃黑高對比，清楚有力", bg:"#FFFFFF", bg2:"#FFF6D6", title:"#141414", text:"#2E2B25", accent:"#F5C400", accent2:"#141414", surface:"#FFFFFF", muted:"#8A8472", onAccent:"#141414", badge:"#141414", badgeText:"#FFFFFF", badgeNum:"#F5C400", badgeNumText:"#141414", series1:"#F5C400", series2:"#141414", series3:"#E08A00", series4:"#5C5646", series5:"#C9A200", decor:"chcue", glass:0}),
+  Object.assign({}, base, {id:"bauhaus", name:"包浩斯現代", desc:"紅黃藍幾何造形", bg:"#F3F1EC", bg2:"#E7E3D9", title:"#1D3557", text:"#1D3557", accent:"#E63946", accent2:"#F4C430", surface:"#FFFFFF", muted:"#6B7A8F", onAccent:"#FFFFFF", badge:"#1D3557", badgeText:"#FFFFFF", badgeNum:"#E63946", badgeNumText:"#FFFFFF", series1:"#E63946", series2:"#F4C430", series3:"#1D6FB8", series4:"#1D3557", series5:"#2A9D8F", decor:"bauhaus", glass:0}),
+  Object.assign({}, base, {id:"swiss", name:"瑞士字體", desc:"極簡網格、黑白加一抹紅", bg:"#FFFFFF", bg2:"#F2F2F2", title:"#0A0A0A", text:"#1E1E1E", accent:"#E30613", accent2:"#0A0A0A", surface:"#F3F3F3", muted:"#8E8E8E", onAccent:"#FFFFFF", badge:"#0A0A0A", badgeText:"#FFFFFF", badgeNum:"#E30613", badgeNumText:"#FFFFFF", series1:"#E30613", series2:"#0A0A0A", series3:"#5A5A5A", series4:"#A3A3A3", series5:"#E30613", decor:"swiss", glass:0, shadow:false}),
+  Object.assign({}, base, {id:"museum", name:"美術館展覽", desc:"深色展廳、金色細框", bg:"#17171A", bg2:"#0B0B0D", title:"#F5F2EA", text:"#CFCBC2", accent:"#C9A54A", accent2:"#8A8578", surface:"#26262B", muted:"#8A8578", onAccent:"#17171A", badge:"#C9A54A", badgeText:"#17171A", badgeNum:"#17171A", badgeNumText:"#C9A54A", series1:"#C9A54A", series2:"#A07D3B", series3:"#8E8A7E", series4:"#D9C38C", series5:"#6E5A2E", cssTitle:SERIF, pptTitle:"PMingLiU", coverAlign:"center", decor:"museum", glass:10}),
+  Object.assign({}, base, {id:"academic", name:"簡約學術", desc:"留白充足，專注內容", bg:"#FBFBFA", bg2:"#F1F2F4", title:"#22262E", text:"#434852", accent:"#1F5FD6", accent2:"#22262E", surface:"#FFFFFF", muted:"#8C9099", onAccent:"#FFFFFF", badge:"#EAF0FC", badgeText:"#1F5FD6", badgeNum:"#1F5FD6", badgeNumText:"#FFFFFF", series1:"#1F5FD6", series2:"#4C86E8", series3:"#7FA9F0", series4:"#2E4A7D", series5:"#9DB4D9", cssTitle:SERIF, cssBody:SANS, pptTitle:"PMingLiU", coverAlign:"left", decor:"academic", glass:0}),
+  Object.assign({}, base, {id:"urban", name:"街頭塗鴉", desc:"黑底螢光、拼貼能量", bg:"#0E0E0E", bg2:"#1E1E1E", title:"#FFFFFF", text:"#E6E6E6", accent:"#39FF14", accent2:"#FF2BD6", surface:"#1C1C1C", muted:"#9A9A9A", onAccent:"#0E0E0E", badge:"#39FF14", badgeText:"#0E0E0E", badgeNum:"#0E0E0E", badgeNumText:"#39FF14", series1:"#39FF14", series2:"#FF2BD6", series3:"#2BD9FF", series4:"#FFE12B", series5:"#FF7A2B", coverAlign:"left", decor:"urban", glass:0}),
+  Object.assign({}, base, {id:"aitech", name:"AI 未來科技", desc:"深空藍、霓虹介面", bg:"#0A1428", bg2:"#050A16", title:"#FFFFFF", text:"#C9D6EA", accent:"#22D3EE", accent2:"#7C5CFF", surface:"#14223D", muted:"#6E86A8", onAccent:"#04121F", badge:"#14223D", badgeText:"#22D3EE", badgeNum:"#22D3EE", badgeNumText:"#04121F", series1:"#22D3EE", series2:"#7C5CFF", series3:"#3B82F6", series4:"#EC4899", series5:"#10B981", cssTitle:GROT, decor:"aitech", glass:20}),
+];
+const DECOR_NAMES = {dusk:"柔光", chcue:"黃色色塊", bauhaus:"幾何圖形", swiss:"網格紅塊", museum:"金色細框", academic:"細線", urban:"斜向色帶", aitech:"科技網格", none:"無裝飾"};
+const FONT_SETS = {
+  sans:{label:"黑體", css:SANS, ppt:"Microsoft JhengHei"},
+  serif:{label:"明體", css:SERIF, ppt:"PMingLiU"},
+  tech:{label:"科技感", css:GROT, ppt:"Microsoft JhengHei"},
+};
+const STYLE_DEFAULTS = {bg2:null, surface:"#FFFFFF", badge:"#222222", badgeText:"#FFFFFF", badgeNum:"#555555", badgeNumText:"#FFFFFF", series1:"#F0B640", series2:"#4F8FE3", series3:"#2FAE96", series4:"#8A6BDB", series5:"#DE6F92", glass:0, shadow:true};
+const fixStyle = s => { for(const k in STYLE_DEFAULTS) if(s[k]===undefined) s[k] = k==="badge" ? (s.title||STYLE_DEFAULTS.badge) : k==="badgeNum" ? (s.accent||STYLE_DEFAULTS.badgeNum) : STYLE_DEFAULTS[k]; if(!s.bg2) s.bg2 = s.bg; return s; };
+
+/* decor: quiet, style-specific marks. Items: shapes plus an optional page number. Photo slides get fewer marks. */
+function decor(st, kind, photo){
+  const d = [], A = (o) => d.push(Object.assign({shape:"rect", fill:null, line:null, lineW:1, rot:0, alpha:0}, o));
+  switch(st.decor){
+    case "dusk":
+      if(!photo){ A({shape:"ellipse", x:9.2, y:-2.4, w:6.5, h:6.5, fill:"@accent", alpha:93}); A({shape:"ellipse", x:-1.8, y:5.2, w:4.2, h:4.2, fill:"@accent2", alpha:90}); }
+      break;
+    case "chcue":
+      if(kind==="cover" && !photo){ A({shape:"ellipse",x:8.9,y:-1.4,w:6.4,h:6.4,fill:"@accent"}); }
+      A({x:0,y:H-.16,w:W,h:.16,fill:"@accent"});
+      break;
+    case "bauhaus":
+      if(kind==="cover" && !photo){ A({shape:"ellipse",x:8.1,y:.9,w:4.2,h:4.2,fill:"@accent"}); A({shape:"triangle",x:10.2,y:3.7,w:2.9,h:2.8,fill:"@accent2"}); A({x:7.2,y:6.4,w:3.6,h:.5,fill:"@title"}); }
+      else if(!photo){ A({shape:"ellipse",x:12.0,y:-.7,w:2.0,h:2.0,fill:"@accent"}); A({x:0,y:H-.22,w:2.6,h:.22,fill:"@title"}); A({x:2.6,y:H-.22,w:1.2,h:.22,fill:"@accent2"}); }
+      break;
+    case "swiss":
+      if(kind==="cover" && !photo){ A({x:9.9,y:0,w:W-9.9,h:H,fill:"@accent"}); }
+      A({shape:"line",x:.7,y:H-.5,w:(photo?5.4:W-1.4),h:0,line:"@title",lineW:.75});
+      break;
+    case "museum":
+      A({x:.28,y:.28,w:W-.56,h:H-.56,line:"@accent",lineW:.75});
+      break;
+    case "academic":
+      A({shape:"line",x:.7,y:H-.5,w:(photo?5.4:W-1.4),h:0,line:"@muted",lineW:.5});
+      break;
+    case "urban":
+      if(!photo){ A({x:-1,y:6.55,w:15.4,h:.42,fill:"@accent2",rot:-3}); A({x:11.6,y:.5,w:1.1,h:1.1,line:"@accent",lineW:3,rot:14}); }
+      else A({x:0,y:H-.12,w:W,h:.12,fill:"@accent2"});
+      break;
+    case "aitech":
+      for(let i=1;i<10;i++) A({shape:"line",x:i*W/10,y:0,w:0,h:H,line:"@accent",lineW:.5,alpha:88});
+      for(let j=1;j<6;j++) A({shape:"line",x:0,y:j*H/6,w:W,h:0,line:"@accent",lineW:.5,alpha:88});
+      if(kind==="cover" && !photo){ A({shape:"ellipse",x:8.2,y:.4,w:6.2,h:6.2,fill:"@accent2",alpha:80}); A({shape:"hexagon",x:9.5,y:1.85,w:3.6,h:3.15,line:"@accent",lineW:2}); }
+      break;
+  }
+  return d;
+}
+
+/* ---------- Layout templates ---------- */
+const LAYOUTS = [
+  {id:"cover", name:"封面", kind:"cover"},
+  {id:"question", name:"提問＋選項", kind:"content"},
+  {id:"statement", name:"大標語", kind:"cover"},
+  {id:"checklist", name:"勾選清單", kind:"content"},
+  {id:"cards", name:"重點卡片", kind:"content"},
+  {id:"rows", name:"編號條列", kind:"content"},
+  {id:"imageText", name:"圖文並列", kind:"content"},
+  {id:"process", name:"流程圓圈", kind:"content"},
+  {id:"timeline", name:"時間軸卡片", kind:"content"},
+  {id:"twoCol", name:"左右比較", kind:"content"},
+  {id:"section", name:"章節頁", kind:"cover"},
+  {id:"end", name:"結尾", kind:"cover"},
+];
+const T = (o) => Object.assign({id:uid(), type:"text", text:"", size:20, bold:false, color:"@text", font:"@body", align:"left", valign:"top", fill:null, alpha:0, shadow:false, radius:0, pad:0, padL:null, bullets:false, lineH:1.25, anim:null}, o);
+const S = (o) => Object.assign({id:uid(), type:"shape", shape:"rect", fill:"@accent", alpha:0, shadow:false, line:null, lineW:1, radius:.15, anim:null}, o);
+const I = (o) => Object.assign({id:uid(), type:"image", src:"", fit:"cover", fade:null, radius:0, shadow:false, anim:null}, o);
+const SCRIM = (o) => Object.assign({id:uid(), type:"scrim", color:"@bg", dir:"right", anim:null}, o);
+const M = .7;
+const glass = (st, o) => Object.assign({fill:"@surface", alpha:st.glass, shadow:st.shadow, radius:.2}, o);
+/* shrink a font size until the longest line fits the box width (CJK ≈ 1em, Latin ≈ .56em) */
+function fitSize(text, w, size, maxLines){
+  const lines = String(text).split("\n"), em = l => [...l].reduce((a,ch)=>a + (/[\u2E80-\uFFEF]/.test(ch) ? 1 : .56), 0);
+  const longest = Math.max(1, ...lines.map(em)), fit = (w*72)/(longest*1.04);
+  return Math.max(12, Math.floor(Math.min(size, fit)));
+}
+
+function buildSlide(layoutId, c, st){
+  st = st || style();
+  c = Object.assign({eyebrow:"", title:"", subtitle:"", bullets:[], notes:"", image:""}, c);
+  const L = LAYOUTS.find(l=>l.id===layoutId) || LAYOUTS[3];
+  const els = []; let step = 0;
+  const anim = (e, effect="rise", same) => { e.anim = {effect, order: same ? step : ++step}; return e; };
+  const items = c.bullets.length ? c.bullets : [];
+  const img = c.image;
+  const photoRight = (x0=6.1) => { if(!img) return false; els.push(I({src:img, x:x0, y:0, w:W-x0, h:H, fade:"left"})); return true; };
+  const photoFull = (dir="right") => { if(!img) return false; els.push(I({src:img, x:0, y:0, w:W, h:H})); els.push(SCRIM({x:0, y:0, w:W, h:H, dir})); return true; };
+  const header = () => {
+    if(!c.eyebrow) return;
+    const m = c.eyebrow.match(/^(\d{1,2})\s+(.+)$/), num = m ? m[1] : "", label = m ? m[2] : c.eyebrow;
+    const lw = .42 + label.length*.235 + (num ? .62 : 0);
+    els.push(S({shape:"roundRect", x:M-.06, y:.42, w:lw, h:.58, fill:"@badge", radius:.29}));
+    if(num) els.push(T({text:num, x:M-.01, y:.465, w:.62, h:.49, size:17, bold:true, color:"@badgeNumText", fill:"@badgeNum", radius:.245, align:"center", valign:"middle", lineH:1, font:"@title"}));
+    els.push(T({text:label, x:M+(num?.72:.16), y:.42, w:lw-(num?.72:.16), h:.58, size:16, bold:true, color:"@badgeText", valign:"middle", lineH:1}));
+  };
+  const title = (o={}) => { const e = T(Object.assign({text:c.title||"頁面標題", x:M, y:1.3, w:img?5.6:W-2*M, h:1.75, size:38, bold:true, color:"@title", font:"@title", lineH:1.22}, o)); e.size = fitSize(e.text, e.w, e.size); return anim(e); };
+  const checks = (list, x, y, w, o={}) => { const stp = o.step || .74;
+    list.forEach((t,i)=>{ const yy = y+i*stp;
+      els.push(anim(T({text:"✓", x, y:yy+.07, w:.46, h:.46, size:15, bold:true, color:"@onAccent", fill:"@accent", radius:.23, align:"center", valign:"middle", lineH:1}), "rise"));
+      els.push(anim(T({text:t, x:x+.66, y:yy, w:w-.66, h:.6, size:o.size||21, bold:!!o.bold, color:"@text", valign:"middle", lineH:1.2}), "rise", true));
+    }); };
+  const splitItem = t => { const [a, ...b] = String(t).split("\n"); return [a, b.join("\n")]; };
+  switch(L.id){
+    case "cover": {
+      const ph = photoRight(5.4);
+      const ctr = !ph && st.coverAlign==="center";
+      const x = ctr ? 1.2 : M, w = ctr ? W-2.4 : (ph?6.2:8.4), al = ctr ? "center" : "left";
+      if(c.eyebrow){ const e = T({text:c.eyebrow, x:ctr?(W-4)/2:x, y:1.55, w:4, h:.5, size:16, bold:true, color:"@accent", align:al, lineH:1}); els.push(e);
+        if(!ctr) els.push(S({x, y:1.42, w:.6, h:.07, fill:"@accent", radius:0})); }
+      const tt = c.title||"簡報標題";
+      els.push(anim(T({text:tt, x, y:2.15, w, h:2.4, size:fitSize(tt, w, 52), bold:true, color:"@title", font:"@title", align:al, valign:"bottom", lineH:1.15}), "rise"));
+      els.push(anim(T({text:c.subtitle||"副標題或講題說明", x, y:4.75, w, h:.9, size:21, color:"@text", align:al, lineH:1.35}), "fade"));
+      if(items[0]) els.push(T({text:items[0], x:ctr?(W-3.6)/2:x, y:5.95, w:3.6, h:.56, size:15, bold:true, color:"@title", align:"center", valign:"middle", lineH:1, fill:"@surface", alpha:st.glass||0, shadow:st.shadow, radius:.28}));
+      break; }
+    case "question": {
+      const ph = photoRight(6.3); header();
+      els.push(title({w:ph?5.9:W-2*M, size:40}));
+      const opts = items.length ? items : ["選項一","選項二","選項三"];
+      if(ph) checks(opts, M+.1, 3.35, 5.6, {size:22});
+      else { const n = opts.length, gap = .3, cw = Math.min(2.9, (W-2*M-gap*(n-1))/n), tot = n*cw+(n-1)*gap, x0 = (W-tot)/2;
+        opts.forEach((t,i)=>els.push(anim(T(glass(st,{text:t, x:x0+i*(cw+gap), y:3.9, w:cw, h:1.5, size:21, bold:true, color:"@title", pad:.2, align:"center", valign:"middle", radius:.25})), "rise"))); }
+      break; }
+    case "statement": {
+      const ph = photoFull("right"); header();
+      const tt = c.title||"一句有力量的話", tw = ph?7.6:W-2*M;
+      els.push(anim(T({text:tt, x:M, y:1.35, w:tw, h:2.3, size:fitSize(tt, tw, 42), bold:true, color:"@title", font:"@title", lineH:1.25}), "rise"));
+      const flow = items.length ? items : (c.subtitle ? [c.subtitle] : []);
+      flow.forEach((t,i)=>{ const y = 4.0 + i*.86, x = M + i*.55;
+        els.push(anim(T(glass(st,{text:t, x, y, w:3.4, h:.66, size:22, bold:true, color:i===flow.length-1?"@onAccent":"@title", pad:.12, align:"center", valign:"middle", radius:.33, fill:i===flow.length-1?"@accent":"@surface", alpha:i===flow.length-1?0:st.glass})), "rise"));
+      });
+      break; }
+    case "checklist": {
+      const ph = photoRight(7.0); header();
+      els.push(title({w:ph?6.6:W-2*M}));
+      checks(items.length?items:["第一個重點","第二個重點","第三個重點"], M+.1, 3.2, ph?6.0:W-2*M-.2, {step:items.length>5?.6:.72, size:items.length>5?19:21});
+      break; }
+    case "cards": {
+      header(); els.push(title({h:1.5}));
+      const opts = items.length ? items : ["重點一\n說明文字","重點二\n說明文字","重點三\n說明文字"];
+      const n = opts.length, cols = n<=4 ? n : Math.ceil(n/2), rows = Math.ceil(n/cols), gap = .3;
+      const cw = (W-2*M-gap*(cols-1))/cols, top = 3.05, ch = rows===1 ? 3.7 : 1.78;
+      opts.forEach((t,i)=>{ const r = Math.floor(i/cols), k = i%cols, x = M+k*(cw+gap), y = top+r*(ch+gap), [h1, body] = splitItem(t), sc = "@series"+((i%5)+1);
+        els.push(anim(T(glass(st,{text:"", x, y, w:cw, h:ch, radius:.22})), "rise"));
+        els.push(anim(S({x:x, y:y, w:cw, h:.09, fill:sc, radius:0}), "rise", true));
+        if(rows===1){
+          els.push(anim(T({text:String(i+1).padStart(2,"0"), x:x+.3, y:y+.32, w:1.2, h:.6, size:26, bold:true, color:sc, font:"@title", lineH:1}), "rise", true));
+          els.push(anim(T({text:h1, x:x+.3, y:y+1.0, w:cw-.6, h:.9, size:21, bold:true, color:"@title", lineH:1.25}), "rise", true));
+          if(body) els.push(anim(T({text:body, x:x+.3, y:y+1.85, w:cw-.6, h:ch-2.0, size:fitSize(body, cw-.6, 16), color:"@text", lineH:1.75}), "rise", true));
+        } else {
+          els.push(anim(T({text:String(i+1).padStart(2,"0"), x:x+.25, y:y+.25, w:.8, h:.5, size:20, bold:true, color:sc, font:"@title", lineH:1}), "rise", true));
+          els.push(anim(T({text:t.replace(/\n/g," "), x:x+.25, y:y+.75, w:cw-.5, h:ch-.9, size:18, bold:true, color:"@title", lineH:1.3}), "rise", true));
+        }
+      });
+      break; }
+    case "rows": {
+      const ph = photoRight(7.2); header(); els.push(title({w:ph?6.4:W-2*M}));
+      const opts = items.length ? items : ["第一點","第二點","第三點"];
+      const n = opts.length, gap = .22, rh = Math.min(1.05, (H-3.3-.5-(n-1)*gap)/n), rw = ph ? 6.2 : W-2*M;
+      opts.forEach((t,i)=>{ const y = 3.25+i*(rh+gap);
+        els.push(anim(T(glass(st,{text:t, x:M, y, w:rw, h:rh, size:19, bold:true, color:"@title", padL:1.05, pad:.12, valign:"middle", radius:.2, lineH:1.3})), "rise"));
+        els.push(anim(T({text:String(i+1), x:M+.25, y:y+(rh-.56)/2, w:.56, h:.56, size:18, bold:true, color:"@onAccent", fill:"@series"+((i%5)+1), radius:.28, align:"center", valign:"middle", lineH:1, font:"@title"}), "rise", true));
+      });
+      break; }
+    case "imageText": {
+      header(); els.push(title({w:5.7}));
+      checks(items.length?items:["說明文字"], M+.1, 3.3, 5.4, {size:20, step:.7});
+      els.push(anim(I({src:img, x:6.85, y:1.05, w:5.8, h:5.55, radius:.25, shadow:true}), "fade"));
+      break; }
+    case "process": {
+      header(); els.push(title({w:W-2*M, h:1.2, align:"center", y:1.2}));
+      const opts = items.length ? items : ["步驟一","步驟二","步驟三","步驟四"];
+      const n = opts.length, gap = .42, cw = (W-2*M-gap*(n-1))/n, d = Math.min(2.0, cw-.15);
+      opts.forEach((t,i)=>{ const x = M+i*(cw+gap), [h1, body] = splitItem(t), cx = x+(cw-d)/2, sc = "@series"+((i%5)+1);
+        const ct = h1.replace(/\s*\/\s*/g,"\n");
+        els.push(anim(T({text:ct, x:cx, y:2.7, w:d, h:d, size:fitSize(ct, d-.4, d>1.7?19:16), bold:true, color:"#FFFFFF", fill:sc, radius:d/2, align:"center", valign:"middle", pad:.15, lineH:1.25, shadow:st.shadow}), "zoom"));
+        if(body) els.push(anim(T({text:body, x, y:2.85+d, w:cw, h:H-3.3-d, size:14, color:"@text", align:"center", lineH:1.55}), "fade", true));
+        if(i<n-1) els.push(anim(S({shape:"triangle", x:x+cw+gap/2-.13, y:2.7+d/2-.13, w:.26, h:.26, fill:"@series"+((i%5)+2), rot:90}), "fade", true));
+      });
+      break; }
+    case "timeline": {
+      const ph = img ? (els.push(I({src:img, x:7.0, y:0, w:W-7.0, h:3.5, fade:"corner"})), true) : false;
+      header(); els.push(title({w:ph?6.8:W-2*M, h:1.6}));
+      const opts = items.length ? items : ["階段一\n說明","階段二\n說明","階段三\n說明","階段四\n說明"];
+      const n = opts.length, gap = .22, cw = (W-2*M-gap*(n-1))/n, top = 3.35, ch = 2.05;
+      els.push(S({shape:"line", x:M, y:top+ch+.42, w:W-2*M, h:0, fill:null, line:"@muted", lineW:1.5}));
+      opts.forEach((t,i)=>{ const x = M+i*(cw+gap), [h1, body] = splitItem(t), sc = "@series"+((i%5)+1);
+        els.push(anim(T({text:"", x, y:top, w:cw, h:ch, fill:sc, alpha:78, radius:.2, shadow:st.shadow}), "rise"));
+        const h1b = h1.replace(/^(\S+)\s+/, "$1\n");
+        els.push(anim(T({text:h1b, x:x+.15, y:top+.22, w:cw-.3, h:.85, size:fitSize(h1b, cw-.3, 17), bold:true, color:"@title", align:"center", valign:"middle", lineH:1.3}), "rise", true));
+        if(body) els.push(anim(T({text:body, x:x+.15, y:top+1.08, w:cw-.3, h:ch-1.2, size:13, color:"@text", align:"center", lineH:1.5}), "rise", true));
+        els.push(anim(S({shape:"line", x:x+cw/2, y:top+ch, w:0, h:.32, fill:null, line:"@muted", lineW:1}), "rise", true));
+        els.push(anim(S({shape:"ellipse", x:x+cw/2-.1, y:top+ch+.32, w:.2, h:.2, fill:sc, line:"@bg", lineW:2}), "rise", true));
+      });
+      if(c.subtitle) els.push(anim(T(glass(st,{text:c.subtitle, x:M, y:6.35, w:W-2*M, h:.62, size:16, bold:true, color:"@title", align:"center", valign:"middle", radius:.31})), "fade"));
+      break; }
+    case "twoCol": {
+      header(); els.push(title({h:1.4}));
+      const half = Math.ceil(items.length/2), a = items.slice(0,half), b = items.slice(half);
+      [[a,M,"@series1"],[b,M+(W-2*M)/2+.15,"@series2"]].forEach(([list,x,sc],k)=>{ const w = (W-2*M)/2-.15;
+        els.push(anim(T(glass(st,{text:"", x, y:2.95, w, h:3.75})), "fade"));
+        els.push(anim(S({x, y:2.95, w:.09, h:3.75, fill:sc, radius:0}), "fade", true));
+        els.push(anim(T({text:(list.length?list:[k?"右欄內容":"左欄內容"]).join("\n"), x:x+.4, y:3.2, w:w-.7, h:3.3, size:19, bullets:true, lineH:1.7, color:"@text"}), "fade", true));
+      });
+      break; }
+    case "section": {
+      photoFull("right");
+      els.push(anim(T({text:c.eyebrow||"01", x:M, y:1.2, w:5, h:2.0, size:120, bold:true, color:"@accent", font:"@title", lineH:1}), "zoom"));
+      els.push(anim(T({text:c.title||"章節標題", x:M, y:3.35, w:9.4, h:1.95, size:fitSize(c.title||"章節標題", 9.4, 42), bold:true, color:"@title", font:"@title", lineH:1.2}), "rise"));
+      els.push(anim(T({text:c.subtitle||"", x:M, y:5.45, w:9.4, h:.8, size:20, color:"@text"}), "fade"));
+      break; }
+    case "end": {
+      photoFull("center");
+      els.push(anim(T({text:c.title||"謝謝聆聽", x:1, y:2.3, w:W-2, h:1.7, size:64, bold:true, color:"@title", font:"@title", align:"center", valign:"middle"}), "zoom"));
+      els.push(anim(T({text:c.subtitle||"歡迎提問與交流", x:1, y:4.1, w:W-2, h:.9, size:22, color:"@text", align:"center"}), "fade"));
+      break; }
+  }
+  return {id:uid(), layout:L.id, kind:L.kind, bg:null, notes:c.notes||"", elements:els};
+}
+
+/* ---------- Sample deck: the 2026 彰師大 lecture ---------- */
+function sampleDeck(){
+  const st = BUILTIN[0];
+  const C = [
+    ["cover",{eyebrow:"2026 彰師大講座", title:"從學習者到教育者：\n我的美術課設計", subtitle:"高一美術課程・AI 與數位工具的教學實踐", bullets:["2026 . 11 . 29"], image:"img/s1.jpg"}],
+    ["question",{eyebrow:"01 互動提問", title:"你對 AI 的\n第一個感受是什麼？", bullets:["興奮與期待？","好奇想嘗試？","擔心與焦慮？","覺得沒什麼？"], image:"img/s1.jpg", notes:"請大家舉手或在聊天室回答。"}],
+    ["question",{eyebrow:"02 互動提問", title:"回想過去，\n你的美術課是怎麼上的？", bullets:["畫畫？","做作品？","看作品？","還記得什麼特別的經驗？"], image:"img/s2.jpg"}],
+    ["statement",{eyebrow:"03 角色轉換", title:"如果你是當年的美術老師，\n你會怎麼教當時的自己？", bullets:["從學習者","轉換成","教育者"], image:"img/s3.jpg"}],
+    ["cards",{eyebrow:"04 課綱與終身學習", title:"美術教育的意義是什麼？\n從課綱看「終身學習者」", bullets:["自主行動 (A)\nA1 身心素質與自我精進\nA2 系統思考與解決問題\nA3 規劃執行與創新應變","溝通互動 (B)\nB1 符號運用與溝通表達\nB2 科技資訊與媒體素養\nB3 藝術涵養與美感素養","社會參與 (C)\nC1 道德實踐與公民意識\nC2 人際關係與團隊合作\nC3 多元文化與國際理解"]}],
+    ["rows",{eyebrow:"05 教育目標", title:"如果只有一個學期，\n你希望學生帶走什麼？", bullets:["高一美術課程（一學期・每週兩節連排）","時間有限，必須聚焦","思考：哪些能力與經驗，對學生的未來最有幫助？"], image:"img/s5.jpg"}],
+    ["checklist",{eyebrow:"06 學生能力", title:"除了美術知識與技能，\n我還希望學生帶走什麼？", bullets:["觀察與感受的能力","思考與判斷的能力","創造與表達的能力","跨領域整合的能力","運用 AI 與數位工具的素養","持續學習、實現自己生活的能力"], image:"img/s6.jpg"}],
+    ["imageText",{eyebrow:"07 數位學習平台", title:"Google Classroom\n讓學習持續發生", bullets:["整合教材與學習資源","清楚的學習任務與進度","作品繳交與回饋","課後也能持續學習"], image:"img/s7.jpg"}],
+    ["process",{eyebrow:"08 從理念到實踐", title:"我的課程設計：流程與 AI 介入策略", bullets:["理念與目標\n培養美感、創造力與生活應用力","教學內容與議題\n藝術知識、生活議題與跨域主題","教學策略與活動\nPBL／任務導向\n四學模式","媒材與數位工具\n繪畫、攝影、新媒體、AI 生成","學習成果\n作品成果・評量與調整"]}],
+    ["timeline",{eyebrow:"09 整體課程地圖", title:"整學期課程地圖：\n從學習到創作實踐", subtitle:"本學期實際案例分享・學生作品與學習成果・教學經驗與優化建議", bullets:["單元一 自我探索\n我的人生就是我的藝術品","單元二 色彩與視覺\n從觀察到創作","單元三 攝影與影像\n用影像說故事","單元四 AI 共創\n當名畫動起來","單元五 創作專題\n跨域與發表"], image:"img/s9.jpg"}],
+    ["end",{title:"謝謝聆聽", subtitle:"歡迎提問與交流", image:"img/s4.jpg"}],
+  ];
+  return {title:"2026 彰師大講座1129", styleId:"dusk", customStyles:[], slides:C.map(([l,c])=>buildSlide(l,c,st))};
+}
+
+/* ---------- State ---------- */
+let deck, cur = 0, selId = null, tab = "style", editingId = null;
+const hist = [], redo = [];
+const LS = "slide-workshop-v2";
+function load(){
+  try{ const s = localStorage.getItem(LS); if(s){ const d = JSON.parse(s); if(d && d.slides && d.slides.length){ (d.customStyles||[]).forEach(fixStyle); return d; } } }catch(e){}
+  return sampleDeck();
+}
+deck = load();
+let saveT;
+let warnedFull = false;
+function persist(){ clearTimeout(saveT); saveT = setTimeout(()=>{ try{ localStorage.setItem(LS, JSON.stringify(deck)); }catch(e){ if(!warnedFull){ warnedFull = true; toast("瀏覽器的自動儲存空間已滿，請按「儲存專案」保存成檔案"); } } }, 400); }
+function snapshot(){ return JSON.stringify({deck, cur}); }
+function commit(pre){ hist.push(pre); if(hist.length>80) hist.shift(); redo.length = 0; persist(); updUndo(); }
+function change(fn, opts={}){ const pre = snapshot(); fn(); commit(pre); renderAll(opts); }
+function undo(){ if(!hist.length) return; redo.push(snapshot()); const s = JSON.parse(hist.pop()); deck = s.deck; cur = Math.min(s.cur, deck.slides.length-1); selId = null; persist(); renderAll(); updUndo(); }
+function redoF(){ if(!redo.length) return; hist.push(snapshot()); const s = JSON.parse(redo.pop()); deck = s.deck; cur = Math.min(s.cur, deck.slides.length-1); selId = null; persist(); renderAll(); updUndo(); }
+function updUndo(){ $("#undoBtn").disabled = !hist.length; $("#redoBtn").disabled = !redo.length; }
+
+const allStyles = () => BUILTIN.concat((deck.customStyles||[]).map(fixStyle));
+const style = () => allStyles().find(s=>s.id===deck.styleId) || BUILTIN[0];
+const SERIES = st => [1,2,3,4,5].map(i=>st["series"+i]);
+const slide = () => deck.slides[cur];
+const selEl = () => selId ? slide().elements.find(e=>e.id===selId) : null;
+const col = (c, st) => !c ? null : c[0]==="@" ? (st[c.slice(1)]||"#888888") : c;
+const fontCss = (f, st) => f==="@title" ? st.cssTitle : st.cssBody;
+const fontPpt = (f, st) => f==="@title" ? st.pptTitle : st.pptBody;
+
+/* ---------- Rendering ---------- */
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1),16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; };
+function shapeSvg(o, st, s){
+  const w = o.w*s, h = o.h*s, fill = col(o.fill, st), line = col(o.line, st), lw = (o.lineW||1)*s/72;
+  const fo = o.alpha ? ` fill-opacity="${1-o.alpha/100}"` : "";
+  const fa = `fill="${fill||"none"}"${fo} stroke="${line||"none"}" stroke-width="${line?lw:0}" vector-effect="non-scaling-stroke"`;
+  let inner = "";
+  switch(o.shape){
+    case "ellipse": inner = `<ellipse cx="${w/2}" cy="${h/2}" rx="${Math.max(w/2,0)}" ry="${Math.max(h/2,0)}" ${fa}/>`; break;
+    case "triangle": inner = `<polygon points="${w/2},0 ${w},${h} 0,${h}" ${fa}/>`; break;
+    case "hexagon": { const a = Math.min(w, h)*.25; inner = `<polygon points="${a},0 ${w-a},0 ${w},${h/2} ${w-a},${h} ${a},${h} 0,${h/2}" ${fa}/>`; break; }
+    case "line": { const pw = Math.max(w,2), ph = Math.max(h,2), sc = `stroke="${line||fill||"#888"}" stroke-width="${Math.max(lw,1)}"${o.alpha?` stroke-opacity="${1-o.alpha/100}"`:""}`;
+      const ln = o.w===0 ? `<line x1="${pw/2}" y1="0" x2="${pw/2}" y2="${ph}" ${sc}/>` : `<line x1="0" y1="${ph/2}" x2="${pw}" y2="${ph/2}" ${sc}/>`;
+      return `<svg viewBox="0 0 ${pw} ${ph}" preserveAspectRatio="none">${ln}</svg>`; }
+    case "roundRect": { const r = Math.min((o.radius||.15)*s, w/2, h/2); inner = `<rect x="0" y="0" width="${w}" height="${h}" rx="${r}" ${fa}/>`; break; }
+    default: inner = `<rect x="0" y="0" width="${w}" height="${h}" ${fa}/>`;
+  }
+  return `<svg viewBox="0 0 ${Math.max(w,.01)} ${Math.max(h,.01)}" preserveAspectRatio="none">${inner}</svg>`;
+}
+function place(div, o, s){
+  const isLine = o.type==="shape" && o.shape==="line";
+  div.style.left = (o.x*s - (isLine&&o.w===0?1:0))+"px"; div.style.top = (o.y*s - (isLine&&o.h===0?1:0))+"px";
+  div.style.width = Math.max(o.w*s, isLine&&o.w===0?2:1)+"px"; div.style.height = Math.max(o.h*s, isLine&&o.h===0?2:1)+"px";
+  div.style.transform = o.rot ? `rotate(${o.rot}deg)` : "";
+}
+const shadowCss = (s, st) => `0 ${.05*s}px ${.22*s}px ${rgba(col("@title",st)==="#FFFFFF"||lum(col("@bg",st))<.4?"#000000":col("@title",st), .16)}`;
+function textHtml(o, st, s){
+  const fs = o.size*s/72, pad = (o.pad||0)*s, padL = o.padL!=null ? o.padL*s : pad;
+  const jc = o.valign==="middle" ? "center" : o.valign==="bottom" ? "flex-end" : "flex-start";
+  const fill = col(o.fill, st);
+  let box = `justify-content:${jc};padding:${pad}px ${pad}px ${pad}px ${padL}px;`;
+  if(fill){ box += `background:${o.alpha?rgba(fill, 1-o.alpha/100):fill};border-radius:${Math.min((o.radius||0)*s, o.h*s/2, o.w*s/2)}px;`;
+    if(o.alpha) box += `backdrop-filter:blur(${.08*s}px);-webkit-backdrop-filter:blur(${.08*s}px);border:1px solid ${rgba("#FFFFFF", lum(col("@bg",st))<.4?.12:.6)};`; }
+  if(o.shadow) box += `box-shadow:${shadowCss(s, st)};`;
+  const lines = String(o.text||"").split("\n").map(l=>`<div>${l?esc(l):"<br>"}</div>`).join("");
+  return `<div class="tb" style="${box}">` +
+    `<div class="tx${o.bullets?" bul":""}" style="font-size:${fs}px;line-height:${o.lineH||1.25};color:${col(o.color,st)};font-family:${fontCss(o.font,st)};font-weight:${o.bold?700:400};font-style:${o.italic?"italic":"normal"};text-align:${o.align};--bulc:${col("@accent",st)}">${lines}</div></div>`;
+}
+function scrimCss(o, st){
+  const c = col(o.color||"@bg", st);
+  if(o.dir==="center") return `background:${rgba(c,.72)}`;
+  if(o.dir==="up") return `background:linear-gradient(to top, ${rgba(c,.97)} 0%, ${rgba(c,.85)} 40%, ${rgba(c,0)} 100%)`;
+  return `background:linear-gradient(to right, ${rgba(c,.97)} 0%, ${rgba(c,.9)} 38%, ${rgba(c,.35)} 66%, ${rgba(c,0)} 88%)`;
+}
+const fadeMask = f => f==="left" ? "linear-gradient(to right, transparent 0%, #000 42%)" : f==="bottom" ? "linear-gradient(to top, transparent 0%, #000 40%)" : f==="corner" ? "linear-gradient(to right, transparent 0%, #000 42%), linear-gradient(to top, transparent 0%, #000 40%)" : "";
+function slideBg(sl, st){
+  if(sl.bg) return col(sl.bg, st);
+  const a = col("@bg", st), b = col("@bg2", st) || a;
+  return a===b ? a : `linear-gradient(135deg, ${a} 0%, ${a} 35%, ${b} 100%)`;
+}
+const hasPhoto = sl => sl.elements.some(e=>e.type==="image" && e.src && e.w*e.h > 18);
+function renderSlide(sl, host, s, opt={}){
+  const st = opt.style || style();
+  host.className = "slide" + (opt.editable ? " editing" : "");
+  host.style.width = W*s+"px"; host.style.height = H*s+"px";
+  host.style.background = slideBg(sl, st);
+  let html = "";
+  for(const d of decor(st, sl.kind, hasPhoto(sl))){
+    html += `<div class="dc" style="left:${d.x*s}px;top:${d.y*s}px;width:${Math.max(d.w*s,2)}px;height:${Math.max(d.h*s,2)}px;${d.rot?`transform:rotate(${d.rot}deg);`:""}">${shapeSvg(d, st, s)}</div>`;
+  }
+  host.innerHTML = html;
+  for(const o of sl.elements){
+    const div = document.createElement("div");
+    div.className = "el"; div.dataset.id = o.id; place(div, o, s);
+    if(o.type==="text") div.innerHTML = textHtml(o, st, s);
+    else if(o.type==="shape"){ div.innerHTML = shapeSvg(o, st, s); if(o.shadow) div.style.filter = `drop-shadow(0 ${.04*s}px ${.1*s}px rgba(0,0,0,.18))`; }
+    else if(o.type==="scrim") div.innerHTML = `<div style="width:100%;height:100%;${scrimCss(o, st)}"></div>`;
+    else if(o.type==="image"){
+      const r = (o.radius||0)*s, m = fadeMask(o.fade);
+      if(o.src) div.innerHTML = `<div class="img" style="background-image:url('${o.src}');background-size:${o.fit==="contain"?"contain":"cover"};background-repeat:no-repeat;border-radius:${r}px;${m?`-webkit-mask-image:${m};mask-image:${m};${o.fade==="corner"?"-webkit-mask-composite:source-in;mask-composite:intersect;":""}`:""}${o.shadow?`box-shadow:${shadowCss(s,st)};`:""}"></div>`;
+      else div.innerHTML = `<div class="ph" style="color:${col("@muted",st)};--phs:${Math.max(9,14*s/96)}px;border-radius:${Math.max(r,.15*s)}px"><span style="font-size:2em">🖼</span>${opt.editable?"雙擊放入圖片":"圖片位置"}</div>`;
+    }
+    if(opt.hide && opt.hide.has(o.id)) div.classList.add("hid");
+    host.appendChild(div);
+  }
+  if(st.pageNum !== false && sl.kind==="content" && opt.index != null){
+    const n = document.createElement("div"); n.className = "dc";
+    n.style.cssText = `right:${.55*s}px;bottom:${.3*s}px;font:700 ${11*s/72}px ${st.cssTitle};color:${col("@muted",st)};letter-spacing:.08em;font-variant-numeric:tabular-nums`;
+    n.textContent = String(opt.index+1).padStart(2,"0") + " / " + String(opt.total).padStart(2,"0");
+    host.appendChild(n);
+  }
+}
+
+/* ---------- Thumbnails ---------- */
+let dragFrom = null;
+function renderThumbs(){
+  const box = $("#thumbs"); box.innerHTML = "";
+  const tw = window.innerWidth <= 1000 ? 140 : 150;
+  deck.slides.forEach((sl, i) => {
+    const t = document.createElement("div"); t.className = "th" + (i===cur?" cur":""); t.draggable = true;
+    t.innerHTML = `<div class="n">${i+1}</div><div class="box"><div class="s"></div><div class="tools"><button title="複製此頁" data-a="dup">⧉</button><button title="刪除此頁" data-a="del">✕</button></div></div>`;
+    renderSlide(sl, t.querySelector(".s"), tw/W, {index:i, total:deck.slides.length});
+    t.querySelector(".box").onclick = (e) => {
+      const a = e.target.dataset.a;
+      if(a==="dup"){ change(()=>{ const c = clone(sl); c.id = uid(); c.elements.forEach(e=>e.id=uid()); deck.slides.splice(i+1,0,c); cur = i+1; }); return; }
+      if(a==="del"){ if(deck.slides.length<2){ toast("至少要保留一頁"); return; } change(()=>{ deck.slides.splice(i,1); cur = Math.min(cur, deck.slides.length-1); selId=null; }); return; }
+      cur = i; selId = null; renderAll();
+    };
+    t.ondragstart = () => { dragFrom = i; };
+    t.ondragover = (e) => { e.preventDefault(); t.classList.add("drop"); };
+    t.ondragleave = () => t.classList.remove("drop");
+    t.ondrop = (e) => { e.preventDefault(); t.classList.remove("drop"); if(dragFrom===null || dragFrom===i) return;
+      const f = dragFrom; dragFrom = null;
+      change(()=>{ const [m] = deck.slides.splice(f,1); deck.slides.splice(f<i?i-1:i,0,m); cur = f<i?i-1:i; }); };
+    box.appendChild(t);
+  });
+  $("#slideCount").textContent = deck.slides.length + " 頁";
+}
+
+/* ---------- Stage ---------- */
+let scale = 60;
+function fitScale(){
+  const wrap = $("#stagewrap"), pw = wrap.clientWidth - 48, ph = wrap.clientHeight - 48;
+  const narrow = window.innerWidth <= 1000;
+  scale = Math.max(20, narrow ? (wrap.clientWidth-28)/W : Math.min(pw/W, ph/H));
+}
+function renderStage(){
+  fitScale();
+  const stg = $("#stage");
+  renderSlide(slide(), stg, scale, {editable:true, index:cur, total:deck.slides.length});
+  stg.className += "";
+  // animation order badges
+  slide().elements.forEach(o => { if(o.anim && o.anim.effect!=="none" && tab==="anim"){ const b = document.createElement("div"); b.className="anim-badge"; b.textContent = o.anim.order; b.style.left = (o.x*scale-10)+"px"; b.style.top = (o.y*scale-10)+"px"; stg.appendChild(b);} });
+  drawSel();
+}
+function drawSel(){
+  const stg = $("#stage"); stg.querySelectorAll("#selbox,.guide").forEach(n=>n.remove());
+  const o = selEl(); if(!o) return;
+  const b = document.createElement("div"); b.id = "selbox";
+  const isLine = o.type==="shape" && o.shape==="line";
+  b.style.left = o.x*scale-1+"px"; b.style.top = o.y*scale-1+"px"; b.style.width = Math.max(o.w*scale,2)+2+"px"; b.style.height = Math.max(o.h*scale,2)+2+"px";
+  const hs = isLine ? (o.h===0?["w","e"]:o.w===0?["n","s"]:["nw","se"]) : ["nw","n","ne","e","se","s","sw","w"];
+  for(const d of hs){ const h = document.createElement("div"); h.className="h"; h.dataset.dir = d;
+    h.style.left = (d.includes("w")?-5:d.includes("e")?"calc(100% - 5px)":"calc(50% - 5px)"); if(typeof h.style.left==="string" && !h.style.left) h.style.left = "-5px";
+    h.style.left = d.includes("w") ? "-5px" : d.includes("e") ? "calc(100% - 5px)" : "calc(50% - 5px)";
+    h.style.top = d.includes("n") ? "-5px" : d.includes("s") ? "calc(100% - 5px)" : "calc(50% - 5px)";
+    h.style.cursor = d+"-resize"; b.appendChild(h); }
+  stg.appendChild(b);
+}
+
+/* pointer interaction */
+let drag = null;
+$("#stage").addEventListener("pointerdown", (e) => {
+  if(editingId) { if(e.target.closest(".el")?.dataset.id === editingId) return; finishEdit(); }
+  const h = e.target.closest(".h"), elDiv = e.target.closest(".el");
+  if(h){ const o = selEl(); drag = {mode:"resize", dir:h.dataset.dir, sx:e.clientX, sy:e.clientY, o0:clone(o), pre:snapshot(), moved:false}; }
+  else if(elDiv){ selId = elDiv.dataset.id; const o = selEl(); drag = {mode:"move", sx:e.clientX, sy:e.clientY, o0:clone(o), pre:snapshot(), moved:false}; renderStage(); renderPane(); }
+  else { selId = null; renderStage(); renderPane(); return; }
+  $("#stage").setPointerCapture(e.pointerId); e.preventDefault();
+});
+$("#stage").addEventListener("pointermove", (e) => {
+  if(!drag) return;
+  const dx = (e.clientX-drag.sx)/scale, dy = (e.clientY-drag.sy)/scale;
+  if(!drag.moved && Math.abs(dx)+Math.abs(dy) < 2/scale) return;
+  drag.moved = true;
+  const o = selEl(), a = drag.o0; const guides = [];
+  if(drag.mode==="move"){
+    let nx = a.x+dx, ny = a.y+dy; const th = 6/scale;
+    const cands = [[0,"x0"],[W/2,"xc"],[W,"x1"]], others = slide().elements.filter(x=>x.id!==o.id);
+    others.forEach(x=>{ cands.push([x.x],[x.x+x.w/2],[x.x+x.w]); });
+    let best = null;
+    for(const [v] of cands) for(const [off] of [[0],[a.w/2],[a.w]]){ const d = v-(nx+off); if(Math.abs(d)<th && (!best||Math.abs(d)<Math.abs(best.d))) best = {d, v}; }
+    if(best && !e.altKey){ nx += best.d; guides.push({v:best.v, ax:"x"}); }
+    const cy = [[0],[H/2],[H]]; others.forEach(x=>{ cy.push([x.y],[x.y+x.h/2],[x.y+x.h]); });
+    let bestY = null;
+    for(const [v] of cy) for(const off of [0, a.h/2, a.h]){ const d = v-(ny+off); if(Math.abs(d)<th && (!bestY||Math.abs(d)<Math.abs(bestY.d))) bestY = {d, v}; }
+    if(bestY && !e.altKey){ ny += bestY.d; guides.push({v:bestY.v, ax:"y"}); }
+    o.x = +nx.toFixed(3); o.y = +ny.toFixed(3);
+  } else {
+    const d = drag.dir; let {x,y,w,h} = a;
+    if(d.includes("e")) w = Math.max(.1, a.w+dx);
+    if(d.includes("s")) h = Math.max(o.type==="shape"&&o.shape==="line"?0:.1, a.h+dy);
+    if(d.includes("w")){ w = Math.max(.1, a.w-dx); x = a.x+a.w-w; }
+    if(d.includes("n")){ h = Math.max(.1, a.h-dy); y = a.y+a.h-h; }
+    if(o.type==="shape"&&o.shape==="line"){ if(a.h===0){ h = 0; y = a.y; } if(a.w===0){ w = 0; x = a.x; } }
+    if(e.shiftKey && o.type!=="text" && a.w && a.h){ const r = a.w/a.h; if(w/h > r) w = h*r; else h = w/r; if(d.includes("w")) x = a.x+a.w-w; if(d.includes("n")) y = a.y+a.h-h; }
+    Object.assign(o, {x:+x.toFixed(3), y:+y.toFixed(3), w:+w.toFixed(3), h:+h.toFixed(3)});
+  }
+  const div = $("#stage").querySelector(`.el[data-id="${o.id}"]`);
+  if(drag.mode==="resize") { renderStage(); } else { place(div, o, scale); drawSel(); }
+  guides.forEach(g=>{ const n = document.createElement("div"); n.className = "guide"; if(g.ax==="x"){ n.style.left = g.v*scale+"px"; n.style.top = 0; n.style.width="1px"; n.style.height="100%"; } else { n.style.top = g.v*scale+"px"; n.style.left = 0; n.style.height="1px"; n.style.width="100%"; } $("#stage").appendChild(n); });
+});
+$("#stage").addEventListener("pointerup", () => {
+  if(!drag) return; const d = drag; drag = null;
+  $("#stage").querySelectorAll(".guide").forEach(n=>n.remove());
+  if(d.moved){ commit(d.pre); renderThumbs(); renderPane(); }
+});
+$("#stage").addEventListener("dblclick", (e) => {
+  const elDiv = e.target.closest(".el"); if(!elDiv) return;
+  const o = slide().elements.find(x=>x.id===elDiv.dataset.id); if(!o) return;
+  if(o.type==="image"){ pickImage(o.id); return; }
+  if(o.type!=="text") return;
+  editingId = o.id; selId = o.id;
+  const tx = elDiv.querySelector(".tx"); elDiv.classList.add("txt-edit");
+  tx.contentEditable = "true"; tx.focus();
+  const r = document.createRange(); r.selectNodeContents(tx); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  tx.addEventListener("blur", finishEdit, {once:true});
+  tx.addEventListener("keydown", (ev)=>{ if(ev.key==="Escape"){ ev.preventDefault(); tx.blur(); } ev.stopPropagation(); });
+  tx.addEventListener("paste", (ev)=>{ ev.preventDefault(); document.execCommand("insertText", false, (ev.clipboardData||window.clipboardData).getData("text/plain")); });
+});
+function finishEdit(){
+  if(!editingId) return; const id = editingId; editingId = null;
+  const tx = $("#stage").querySelector(`.el[data-id="${id}"] .tx`); const o = slide().elements.find(x=>x.id===id);
+  if(tx && o){
+    const lines = []; tx.childNodes.forEach(n=>{ lines.push(n.nodeType===3 ? n.textContent : n.innerText.replace(/\n$/,"")); });
+    const t = lines.join("\n").replace(/ /g," ");
+    if(t !== o.text) change(()=>{ o.text = t; }); else renderAll();
+  }
+}
+
+/* ---------- Element operations ---------- */
+function addElement(kind){
+  const st = style();
+  let o;
+  if(kind==="text") o = T({text:"雙擊輸入文字", x:W/2-2.5, y:H/2-.5, w:5, h:1, size:24, color:"@text"});
+  else if(kind==="image"){ pickImage(null); return; }
+  else if(kind==="scrim"){ o = SCRIM({x:0, y:0, w:W, h:H}); const a = slide().elements, k = a.findIndex(e=>e.type==="image"&&e.w*e.h>18); change(()=>{ a.splice(k+1, 0, o); selId = o.id; }); setTab("props"); return; }
+  else if(kind==="line") o = S({shape:"line", x:W/2-2, y:H/2, w:4, h:0, fill:null, line:"@title", lineW:2});
+  else o = S({shape:kind, x:W/2-1.25, y:H/2-1.25, w:2.5, h:2.5, fill:"@accent"});
+  change(()=>{ slide().elements.push(o); selId = o.id; });
+  setTab("props");
+}
+let imgTarget = null;
+function pickImage(id){ imgTarget = id; $("#imgFile").value = ""; $("#imgFile").click(); }
+$("#imgFile").onchange = async (e) => { const f = e.target.files[0]; if(f) insertImage(f, imgTarget); };
+async function shrink(file, max=1600){
+  const url = await new Promise((res,rej)=>{ const r = new FileReader(); r.onload = ()=>res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+  const img = await new Promise((res,rej)=>{ const i = new Image(); i.onload = ()=>res(i); i.onerror = rej; i.src = url; });
+  const k = Math.min(1, max/Math.max(img.width, img.height));
+  if(k===1 && file.size < 900000) return {src:url, w:img.width, h:img.height};
+  const c = document.createElement("canvas"); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  const png = file.type==="image/png";
+  return {src:c.toDataURL(png?"image/png":"image/jpeg", .86), w:c.width, h:c.height};
+}
+async function insertImage(file, targetId){
+  try{
+    const r = await shrink(file);
+    const tgt = targetId && slide().elements.find(x=>x.id===targetId);
+    change(()=>{
+      if(tgt){ tgt.src = r.src; }
+      else { let w = 5, h = w*r.h/r.w; if(h>5.5){ h = 5.5; w = h*r.w/r.h; }
+        const o = I({src:r.src, x:(W-w)/2, y:(H-h)/2, w, h}); slide().elements.push(o); selId = o.id; }
+    });
+  }catch(err){ toast("圖片讀取失敗，請換一張試試"); }
+}
+document.addEventListener("paste", (e) => {
+  if(editingId || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const it = [...(e.clipboardData?.items||[])].find(i=>i.type.startsWith("image/"));
+  if(it){ e.preventDefault(); insertImage(it.getAsFile(), selEl()?.type==="image" && !selEl().src ? selId : null); }
+  else if(clip){ e.preventDefault(); pasteEl(); }
+});
+let clip = null;
+function pasteEl(){ if(!clip) return; const o = clone(clip); o.id = uid(); o.x += .25; o.y += .25; if(o.anim) o.anim.order = nextOrder(); change(()=>{ slide().elements.push(o); selId = o.id; }); clip = clone(o); }
+function dup(){ const o = selEl(); if(!o) return; const c = clone(o); c.id = uid(); c.x += .25; c.y += .25; if(c.anim) c.anim.order = nextOrder(); change(()=>{ slide().elements.push(c); selId = c.id; }); }
+function del(){ const o = selEl(); if(!o) return; change(()=>{ slide().elements = slide().elements.filter(x=>x.id!==o.id); selId = null; normOrder(); }); }
+function layer(dir){ const o = selEl(); if(!o) return; change(()=>{ const a = slide().elements, i = a.indexOf(o); a.splice(i,1); if(dir>0) a.push(o); else a.unshift(o); }); }
+function nextOrder(){ return slide().elements.reduce((m,e)=>e.anim&&e.anim.effect!=="none"?Math.max(m,e.anim.order):m,0)+1; }
+function normOrder(sl=slide()){ sl.elements.filter(e=>e.anim&&e.anim.effect!=="none").sort((a,b)=>a.anim.order-b.anim.order).forEach((e,i)=>e.anim.order=i+1); }
+document.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>addElement(b.dataset.add));
+$("#dupBtn").onclick = dup; $("#delBtn").onclick = del; $("#fwdBtn").onclick = ()=>layer(1); $("#bwdBtn").onclick = ()=>layer(-1);
+$("#undoBtn").onclick = undo; $("#redoBtn").onclick = redoF;
+
+document.addEventListener("keydown", (e) => {
+  if(document.getElementById("show")) return;
+  const typing = editingId || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
+  const mod = e.ctrlKey || e.metaKey;
+  if(mod && e.key.toLowerCase()==="z" && !typing){ e.preventDefault(); e.shiftKey ? redoF() : undo(); return; }
+  if(mod && e.key.toLowerCase()==="y" && !typing){ e.preventDefault(); redoF(); return; }
+  if(typing) return;
+  const o = selEl();
+  if(mod && e.key.toLowerCase()==="d"){ e.preventDefault(); dup(); return; }
+  if(mod && e.key.toLowerCase()==="c" && o){ clip = clone(o); return; }
+  if((e.key==="Delete"||e.key==="Backspace") && o){ e.preventDefault(); del(); return; }
+  if(e.key==="Escape"){ selId = null; renderStage(); renderPane(); return; }
+  if(o && e.key.startsWith("Arrow")){ e.preventDefault(); const st = e.shiftKey ? .5 : .05;
+    change(()=>{ if(e.key==="ArrowLeft") o.x -= st; if(e.key==="ArrowRight") o.x += st; if(e.key==="ArrowUp") o.y -= st; if(e.key==="ArrowDown") o.y += st; o.x = +o.x.toFixed(3); o.y = +o.y.toFixed(3); }); return; }
+  if(!o && (e.key==="PageDown"||e.key==="ArrowDown") && cur<deck.slides.length-1){ cur++; renderAll(); }
+  if(!o && (e.key==="PageUp"||e.key==="ArrowUp") && cur>0){ cur--; renderAll(); }
+  if(e.key==="F5"){ e.preventDefault(); present(e.shiftKey?cur:0); }
+});
+
+/* ---------- Inspector ---------- */
+function setTab(t){ tab = t; document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t)); renderPane(); renderStage(); }
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
+const TOKENS = [["@title","標題"],["@text","內文"],["@accent","強調"],["@accent2","輔助"],["@surface","底色"],["@muted","淡色"],["@bg","背景"],["@onAccent","反白"],["@badge","標籤"],["@series1","系列 1"],["@series2","系列 2"],["@series3","系列 3"],["@series4","系列 4"],["@series5","系列 5"]];
+function colorPicker(label, val, onPick, allowNone){
+  const st = style(), wrap = document.createElement("div"); wrap.className = "grp";
+  wrap.innerHTML = `<div class="row"><label>${label}</label><div class="chips"></div></div>`;
+  const chips = wrap.querySelector(".chips");
+  if(allowNone){ const n = document.createElement("button"); n.className = "chip none"+(!val?" on":""); n.title="無"; n.onclick=()=>onPick(null); chips.appendChild(n); }
+  TOKENS.forEach(([t,nm])=>{ const b = document.createElement("button"); b.className = "chip"+(val===t?" on":""); b.style.background = col(t,st); b.title = nm+"（跟著風格變）"; b.onclick=()=>onPick(t); chips.appendChild(b); });
+  const ci = document.createElement("input"); ci.type="color"; ci.className="chip"; ci.title="自訂顏色"; ci.style.padding="0";
+  ci.value = val && val[0]==="#" ? val : (col(val||"@title",st)); if(val && val[0]==="#") ci.classList.add("on");
+  ci.onchange = ()=>onPick(ci.value.toUpperCase()); chips.appendChild(ci);
+  return wrap;
+}
+function num(label, val, step, onSet, id){
+  const r = document.createElement("span"); r.className="row"; r.style.gap="4px";
+  r.innerHTML = `<label for="${id}" style="min-width:auto">${label}</label><input class="fld" type="number" id="${id}" step="${step}" value="${val}">`;
+  r.querySelector("input").onchange = (e)=>{ const v = parseFloat(e.target.value); if(!isNaN(v)) onSet(v); };
+  return r;
+}
+function seg(opts, val, onSet){
+  const s = document.createElement("div"); s.className="seg";
+  opts.forEach(([v,l])=>{ const b = document.createElement("button"); b.textContent = l; b.className = v===val?"on":""; b.onclick=()=>onSet(v); s.appendChild(b); });
+  return s;
+}
+function grp(title){ const g = document.createElement("div"); g.className="grp"; g.innerHTML = `<h4>${title}</h4>`; return g; }
+const EFFECTS = [["none","無"],["fade","淡入"],["rise","上浮淡入"],["fly","由下飛入"],["zoom","放大"],["wipe","擦去"],["appear","出現"]];
+
+function renderPane(){
+  const p = $("#pane"); p.innerHTML = "";
+  if(tab==="style") paneStyle(p);
+  else if(tab==="props") paneProps(p);
+  else if(tab==="anim") paneAnim(p);
+  else paneContent(p);
+}
+
+function swatch(st){
+  const s = document.createElement("div"); s.className = "sw";
+  const sl = {kind:"cover", bg:null, elements:[
+    T({text:"標題 Aa", x:.8, y:2.3, w:8, h:1.6, size:60, bold:true, color:"@title", font:"@title", align:st.coverAlign==="center"?"center":"left", valign:"bottom"}),
+    T({text:"內文文字示意", x:.8, y:4.1, w:8, h:.9, size:30, color:"@text", align:st.coverAlign==="center"?"center":"left"})]};
+  if(st.coverAlign==="center"){ sl.elements[0].x = sl.elements[1].x = (W-8)/2; }
+  const host = document.createElement("div"); s.appendChild(host);
+  const bar = document.createElement("div"); bar.style.cssText = "position:absolute;left:8%;bottom:10%;display:flex;gap:3px";
+  SERIES(st).forEach(c=>{ const d = document.createElement("i"); d.style.cssText = `width:9px;height:9px;border-radius:50%;background:${c};display:block`; bar.appendChild(d); }); s.appendChild(bar);
+  requestAnimationFrame(()=>renderSlide(sl, host, (s.clientWidth||140)/W, {style:st}));
+  return s;
+}
+function paneStyle(p){
+  const g = grp("風格庫・套用到整份簡報"); const box = document.createElement("div"); box.className = "styles";
+  allStyles().forEach(st=>{
+    const b = document.createElement("button"); b.className = "sc"+(st.id===deck.styleId?" on":"");
+    b.appendChild(swatch(st));
+    b.insertAdjacentHTML("beforeend", `<span class="nm">${esc(st.name)}</span><span class="ds">${esc(st.desc||"")}</span>`);
+    b.onclick = ()=>change(()=>{ deck.styleId = st.id; });
+    box.appendChild(b);
+  });
+  g.appendChild(box); p.appendChild(g);
+
+  const st = style(), custom = !BUILTIN.includes(st);
+  const g2 = grp(custom ? "調整這個自訂風格" : "以目前風格建立自訂風格");
+  if(!custom){
+    g2.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">內建風格不能直接修改。複製一份後，就能改顏色、字體與裝飾。</p>`);
+    const b = document.createElement("button"); b.className="btn"; b.textContent="複製成自訂風格";
+    b.onclick = ()=>change(()=>{ const c = clone(st); c.id = "c_"+uid(); c.name = st.name+"（自訂）"; c.desc = "自訂風格"; deck.customStyles = deck.customStyles||[]; deck.customStyles.push(c); deck.styleId = c.id; });
+    g2.appendChild(b);
+  } else {
+    const nm = document.createElement("input"); nm.className="fld"; nm.id="cstName"; nm.value = st.name; nm.onchange = ()=>change(()=>{ st.name = nm.value||"自訂風格"; });
+    g2.appendChild(nm);
+    [["bg","背景"],["bg2","背景漸層"],["title","標題"],["text","內文"],["accent","強調"],["accent2","輔助"],["surface","卡片底"],["muted","淡色"],["onAccent","強調上字"],["badge","標籤底"],["badgeNum","標籤編號"],["series1","系列色 1"],["series2","系列色 2"],["series3","系列色 3"],["series4","系列色 4"],["series5","系列色 5"]].forEach(([k,l])=>{
+      const r = document.createElement("div"); r.className="row";
+      r.innerHTML = `<label for="c_${k}" style="min-width:64px">${l}</label><input type="color" id="c_${k}" value="${st[k]}" style="width:44px;height:28px;border:1px solid var(--line);border-radius:6px;padding:0;background:none"><code style="font:12px var(--mono);color:var(--sub)">${st[k]}</code>`;
+      r.querySelector("input").onchange = (e)=>change(()=>{ st[k] = e.target.value.toUpperCase(); });
+      g2.appendChild(r);
+    });
+    const fr = document.createElement("div"); fr.className="row";
+    const fsel = (which) => { const s = document.createElement("select"); s.className="fld"; s.id = "cf_"+which;
+      Object.entries(FONT_SETS).forEach(([k,f])=>{ const o = document.createElement("option"); o.value=k; o.textContent=f.label; if(st["css"+which]===f.css) o.selected = true; s.appendChild(o); });
+      s.onchange = ()=>change(()=>{ const f = FONT_SETS[s.value]; st["css"+which] = f.css; st["ppt"+which] = f.ppt; }); return s; };
+    fr.append(Object.assign(document.createElement("label"),{textContent:"標題字"}), fsel("Title"), Object.assign(document.createElement("label"),{textContent:"內文字"}), fsel("Body"));
+    g2.appendChild(fr);
+    const dr = document.createElement("div"); dr.className="row";
+    const ds = document.createElement("select"); ds.className="fld"; ds.id="cDecor";
+    Object.entries(DECOR_NAMES).forEach(([k,l])=>{ const o = document.createElement("option"); o.value=k; o.textContent=l; if(st.decor===k) o.selected=true; ds.appendChild(o); });
+    ds.onchange = ()=>change(()=>{ st.decor = ds.value; });
+    dr.append(Object.assign(document.createElement("label"),{textContent:"裝飾"}), ds,
+      seg([["left","封面靠左"],["center","封面置中"]], st.coverAlign, v=>change(()=>{ st.coverAlign = v; })));
+    g2.appendChild(dr);
+    const gr = document.createElement("div"); gr.className="row";
+    gr.append(Object.assign(document.createElement("label"),{textContent:"卡片透明", htmlFor:"cGlass"}));
+    const gi = document.createElement("input"); gi.type="range"; gi.min=0; gi.max=70; gi.value=st.glass||0; gi.id="cGlass"; gi.onchange=()=>change(()=>{ st.glass = +gi.value; });
+    const sb = document.createElement("button"); sb.className="btn sm"+(st.shadow?" on":""); sb.textContent="陰影"; sb.onclick=()=>change(()=>{ st.shadow = !st.shadow; });
+    gr.append(gi, sb); g2.appendChild(gr);
+    g2.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">卡片透明與陰影只影響之後新增的頁面；已有頁面可在「屬性」逐一調整。</p>`);
+    const rm = document.createElement("button"); rm.className="btn sm"; rm.textContent="刪除這個自訂風格";
+    rm.onclick = ()=>{ if(rm.dataset.arm){ change(()=>{ deck.customStyles = deck.customStyles.filter(x=>x.id!==st.id); deck.styleId = "chcue"; }); } else { rm.dataset.arm = 1; rm.textContent = "再按一次確認刪除"; } };
+    g2.appendChild(rm);
+  }
+  p.appendChild(g2);
+
+  const g3 = grp("用 AI 從圖片分析風格");
+  g3.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">上傳一張你喜歡的海報、作品或簡報截圖，Claude 會擷取配色與版面感覺，建立新的自訂風格。</p>`);
+  const ab = document.createElement("button"); ab.className="btn"; ab.textContent="選擇圖片並分析"; ab.id="aiStyleBtn";
+  ab.onclick = ()=>{ $("#styleImg").value=""; $("#styleImg").click(); };
+  g3.appendChild(ab); const stt = document.createElement("div"); stt.id = "aiStyleStatus"; g3.appendChild(stt);
+  p.appendChild(g3);
+
+  const g4 = grp("匯入風格 YAML");
+  g4.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">相容「Art Presentation Style Library」的 YAML 格式（theme / color_system / typography / layout）。</p>`);
+  const ta = document.createElement("textarea"); ta.className="fld"; ta.rows = 5; ta.id="yamlIn"; ta.placeholder = "theme:\n  name: My Style\ncolor_system:\n  background: \"#FFFFFF\"\n  primary: \"#222222\"\n  ...";
+  const yb = document.createElement("button"); yb.className="btn sm"; yb.textContent="匯入成自訂風格";
+  yb.onclick = ()=>{ const s = fromYaml(ta.value); if(!s){ toast("看不懂這段 YAML，請確認有 color_system 區塊"); return; } change(()=>{ deck.customStyles = deck.customStyles||[]; deck.customStyles.push(s); deck.styleId = s.id; }); toast("已匯入「"+s.name+"」"); };
+  g4.append(ta, yb); p.appendChild(g4);
+}
+function fromYaml(src){
+  const out = {}; const stack = [{ind:-1, obj:out}];
+  for(const raw of src.split(/\r?\n/)){
+    if(!raw.trim() || raw.trim().startsWith("#")) continue;
+    const ind = raw.search(/\S/), line = raw.trim();
+    while(stack.length>1 && ind <= stack[stack.length-1].ind) stack.pop();
+    const parent = stack[stack.length-1].obj;
+    if(line.startsWith("- ")){ if(Array.isArray(parent)) parent.push(line.slice(2).replace(/^["']|["']$/g,"")); continue; }
+    const m = line.match(/^([\w-]+):\s*(.*)$/); if(!m) continue;
+    const k = m[1]; let v = m[2].replace(/\s+#.*$/,"").replace(/^["']|["']$/g,"");
+    if(v===""){ const nxt = {}; parent[k] = nxt; stack.push({ind, obj:nxt, key:k, parent}); }
+    else parent[k] = v;
+  }
+  // arrays: convert objects that only got "- " children (handled loosely)
+  const cs = out.color_system; if(!cs) return null;
+  const hex = (v, d) => /^#?[0-9a-f]{6}$/i.test(v||"") ? ("#"+String(v).replace("#","")).toUpperCase() : d;
+  const tf = (out.typography&&out.typography.title_font)||"", bf = (out.typography&&out.typography.body_font)||"";
+  const pick = f => /serif/i.test(f) && !/sans/i.test(f) ? FONT_SETS.serif : /grotesk|mono|tech|orbitron/i.test(f) ? FONT_SETS.tech : FONT_SETS.sans;
+  const bg = hex(cs.background,"#FFFFFF"), dark = lum(bg) < .4;
+  const shapes = JSON.stringify(out.visual_elements||{});
+  const decorK = /hexagon|glow/.test(shapes) ? "aitech" : /circle|triangle/.test(shapes) ? "bauhaus" : /frame/.test(shapes) ? "museum" : /spray|collage/.test(shapes) ? "urban" : /grid/.test(shapes) ? "swiss" : "academic";
+  const accent = hex(cs.accent,"#FF5500");
+  return {id:"c_"+uid(), name:(out.theme&&out.theme.name)||"匯入風格", desc:"從 YAML 匯入", bg, title:hex(cs.primary,dark?"#FFFFFF":"#111111"), text:hex(cs.secondary,dark?"#DDDDDD":"#333333"), accent, accent2:hex(cs.secondary,"#888888"), surface:mix(bg, dark?"#FFFFFF":"#000000", .07), muted:mix(bg, dark?"#FFFFFF":"#000000", .45), onAccent: lum(accent) > .55 ? "#111111" : "#FFFFFF",
+    cssTitle:pick(tf).css, pptTitle:pick(tf).ppt, cssBody:pick(bf).css, pptBody:pick(bf).ppt, coverAlign:(out.layout&&out.layout.cover_slide&&out.layout.cover_slide.title_alignment)==="center"?"center":"left", decor:decorK};
+}
+function lum(h){ const n = parseInt(h.slice(1),16); return (.299*(n>>16) + .587*((n>>8)&255) + .114*(n&255))/255; }
+function mix(a, b, t){ const p = x=>[parseInt(x.slice(1,3),16),parseInt(x.slice(3,5),16),parseInt(x.slice(5,7),16)]; const A = p(a), B = p(b); return "#"+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,"0")).join("").toUpperCase(); }
+
+function paneProps(p){
+  const o = selEl(), st = style();
+  if(!o){
+    const g = grp("這一頁"); const sl = slide();
+    g.appendChild(colorPicker("背景", sl.bg||"@bg", v=>change(()=>{ sl.bg = v==="@bg"?null:v; })));
+    g.insertAdjacentHTML("beforeend", `<div class="row"><label>頁面類型</label></div>`);
+    g.appendChild(seg([["cover","封面型"],["content","內容型"]], sl.kind, v=>change(()=>{ sl.kind = v; })));
+    g.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">頁面類型決定風格的裝飾圖形用哪一組。</p>`);
+    p.appendChild(g);
+    const g2 = grp("講者備忘稿"); const ta = document.createElement("textarea"); ta.className="fld"; ta.rows=6; ta.id="notes"; ta.value = sl.notes||""; ta.placeholder="這裡的文字會放進 PowerPoint 的備忘稿";
+    ta.onchange = ()=>change(()=>{ sl.notes = ta.value; }); g2.appendChild(ta); p.appendChild(g2);
+    p.insertAdjacentHTML("beforeend", `<p class="muted">點選畫面上的元素，就能在這裡調整文字、顏色、位置與動畫。</p>`);
+    return;
+  }
+  const up = (fn) => change(fn);
+  if(o.type==="text"){
+    const g = grp("文字");
+    const ta = document.createElement("textarea"); ta.className="fld"; ta.rows = Math.min(8, Math.max(2, o.text.split("\n").length+1)); ta.id="txt"; ta.value = o.text;
+    ta.onchange = ()=>up(()=>{ o.text = ta.value; }); g.appendChild(ta);
+    const r1 = document.createElement("div"); r1.className="row";
+    r1.append(num("大小", o.size, 1, v=>up(()=>{ o.size = Math.max(6,v); }), "fs"));
+    const bb = document.createElement("button"); bb.className = "btn sm"+(o.bold?" on":""); bb.innerHTML = "<b>B</b>"; bb.title="粗體"; bb.onclick=()=>up(()=>{ o.bold = !o.bold; });
+    const ib = document.createElement("button"); ib.className = "btn sm"+(o.italic?" on":""); ib.innerHTML = "<i>I</i>"; ib.title="斜體"; ib.onclick=()=>up(()=>{ o.italic = !o.italic; });
+    const ub = document.createElement("button"); ub.className = "btn sm"+(o.bullets?" on":""); ub.textContent = "• 條列"; ub.onclick=()=>up(()=>{ o.bullets = !o.bullets; });
+    r1.append(bb, ib, ub); g.appendChild(r1);
+    const r2 = document.createElement("div"); r2.className="row";
+    r2.append(seg([["left","靠左"],["center","置中"],["right","靠右"]], o.align, v=>up(()=>{ o.align = v; })), seg([["top","上"],["middle","中"],["bottom","下"]], o.valign, v=>up(()=>{ o.valign = v; })));
+    g.appendChild(r2);
+    const r3 = document.createElement("div"); r3.className="row";
+    r3.append(seg([["@title","標題字型"],["@body","內文字型"]], o.font, v=>up(()=>{ o.font = v; })), num("行距", o.lineH, .05, v=>up(()=>{ o.lineH = Math.max(.8, v); }), "lh"));
+    g.appendChild(r3);
+    p.appendChild(g);
+    p.appendChild(colorPicker("字色", o.color, v=>up(()=>{ o.color = v||"@text"; })));
+    const gf = grp("底色框");
+    gf.appendChild(colorPicker("底色", o.fill, v=>up(()=>{ o.fill = v; if(v && !o.pad) o.pad = .15; }), true));
+    const rr = document.createElement("div"); rr.className="row"; rr.append(num("圓角", o.radius||0, .05, v=>up(()=>{ o.radius = Math.max(0,v); }), "rad"), num("內距", o.pad||0, .05, v=>up(()=>{ o.pad = Math.max(0,v); o.padL = null; }), "pad"));
+    gf.appendChild(rr); gf.appendChild(fxRow(o, up)); p.appendChild(gf);
+  } else if(o.type==="shape"){
+    const g = grp("圖形");
+    const sel = document.createElement("select"); sel.className="fld"; sel.id="shp";
+    [["rect","方塊"],["roundRect","圓角方塊"],["ellipse","圓形"],["triangle","三角形"],["hexagon","六角形"],["line","線條"]].forEach(([v,l])=>{ const op = document.createElement("option"); op.value=v; op.textContent=l; if(o.shape===v) op.selected=true; sel.appendChild(op); });
+    sel.onchange = ()=>up(()=>{ o.shape = sel.value; if(o.shape==="line"){ o.h = 0; o.line = o.line||o.fill||"@title"; o.fill = null; } else if(o.h===0){ o.h = 1; if(!o.fill) o.fill = "@accent"; } });
+    g.appendChild(sel);
+    if(o.shape==="roundRect") g.appendChild(num("圓角", o.radius||.15, .05, v=>up(()=>{ o.radius = Math.max(0,v); }), "srad"));
+    p.appendChild(g);
+    if(o.shape!=="line") p.appendChild(colorPicker("填色", o.fill, v=>up(()=>{ o.fill = v; }), true));
+    p.appendChild(colorPicker("框線", o.line, v=>up(()=>{ o.line = v; }), o.shape!=="line"));
+    const lw = document.createElement("div"); lw.className="row"; lw.appendChild(num("線寬(pt)", o.lineW||1, .25, v=>up(()=>{ o.lineW = Math.max(.25,v); }), "lw")); p.appendChild(lw);
+    p.appendChild(fxRow(o, up));
+  } else if(o.type==="image"){
+    const g = grp("圖片");
+    const b = document.createElement("button"); b.className="btn"; b.textContent = o.src ? "更換圖片" : "放入圖片"; b.onclick = ()=>pickImage(o.id);
+    g.appendChild(b);
+    g.appendChild(seg([["cover","填滿裁切"],["contain","完整顯示"]], o.fit||"cover", v=>up(()=>{ o.fit = v; })));
+    g.insertAdjacentHTML("beforeend", `<div class="row"><label>邊緣</label></div>`);
+    g.appendChild(seg([["","無"],["left","左淡出"],["bottom","下淡出"],["corner","左下淡出"]], o.fade||"", v=>up(()=>{ o.fade = v||null; })));
+    const ir = document.createElement("div"); ir.className="row"; ir.append(num("圓角", o.radius||0, .05, v=>up(()=>{ o.radius = Math.max(0,v); }), "irad"));
+    const sb = document.createElement("button"); sb.className="btn sm"+(o.shadow?" on":""); sb.textContent="陰影"; sb.onclick=()=>up(()=>{ o.shadow = !o.shadow; });
+    const fb = document.createElement("button"); fb.className="btn sm"; fb.textContent="滿版"; fb.title="鋪滿整頁"; fb.onclick=()=>up(()=>{ Object.assign(o,{x:0,y:0,w:W,h:H,radius:0,fade:null}); const a = slide().elements; a.splice(a.indexOf(o),1); a.unshift(o); });
+    const hb = document.createElement("button"); hb.className="btn sm"; hb.textContent="右半版"; hb.onclick=()=>up(()=>{ Object.assign(o,{x:6.1,y:0,w:W-6.1,h:H,radius:0,fade:"left"}); const a = slide().elements; a.splice(a.indexOf(o),1); a.unshift(o); });
+    ir.append(sb, fb, hb); g.appendChild(ir);
+    p.appendChild(g);
+  } else if(o.type==="scrim"){
+    const g = grp("漸層遮罩");
+    g.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">讓照片上的文字更好讀。</p>`);
+    g.appendChild(seg([["right","左濃右淡"],["up","下濃上淡"],["center","整片淡化"]], o.dir||"right", v=>up(()=>{ o.dir = v; })));
+    p.appendChild(g); p.appendChild(colorPicker("顏色", o.color||"@bg", v=>up(()=>{ o.color = v||"@bg"; })));
+  }
+  const gp = grp("位置與大小（英吋）"); const r = document.createElement("div"); r.className="row";
+  r.append(num("X", o.x, .05, v=>up(()=>{ o.x = v; }), "px"), num("Y", o.y, .05, v=>up(()=>{ o.y = v; }), "py"), num("寬", o.w, .05, v=>up(()=>{ o.w = Math.max(0,v); }), "pw"), num("高", o.h, .05, v=>up(()=>{ o.h = Math.max(0,v); }), "ph"));
+  gp.appendChild(r);
+  const al = document.createElement("div"); al.className="row";
+  [["水平置中",()=>{ o.x = +((W-o.w)/2).toFixed(3); }],["垂直置中",()=>{ o.y = +((H-o.h)/2).toFixed(3); }]].forEach(([l,f])=>{ const b = document.createElement("button"); b.className="btn sm"; b.textContent=l; b.onclick=()=>up(f); al.appendChild(b); });
+  gp.appendChild(al); p.appendChild(gp);
+  const ga = grp("點擊動畫");
+  const es = document.createElement("select"); es.className="fld"; es.id="eff";
+  EFFECTS.forEach(([v,l])=>{ const op = document.createElement("option"); op.value=v; op.textContent=l; if((o.anim?o.anim.effect:"none")===v) op.selected=true; es.appendChild(op); });
+  es.onchange = ()=>up(()=>{ if(es.value==="none"){ o.anim = null; normOrder(); } else { o.anim = o.anim ? {effect:es.value, order:o.anim.order} : {effect:es.value, order:nextOrder()}; } });
+  ga.appendChild(es);
+  if(o.anim) ga.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">第 ${o.anim.order} 次點擊時出現。到「動畫」分頁可調整順序。</p>`);
+  p.appendChild(ga);
+}
+
+function fxRow(o, up){
+  const r = document.createElement("div"); r.className="row";
+  r.append(Object.assign(document.createElement("label"),{textContent:"透明度", htmlFor:"alpha"}));
+  const a = document.createElement("input"); a.type="range"; a.min=0; a.max=95; a.step=5; a.value=o.alpha||0; a.id="alpha"; a.onchange=()=>up(()=>{ o.alpha = +a.value; });
+  const sb = document.createElement("button"); sb.className="btn sm"+(o.shadow?" on":""); sb.textContent="陰影"; sb.onclick=()=>up(()=>{ o.shadow = !o.shadow; });
+  r.append(a, sb); return r;
+}
+function paneAnim(p){
+  const sl = slide(), list = sl.elements.filter(e=>e.anim && e.anim.effect!=="none").sort((a,b)=>a.anim.order-b.anim.order);
+  const g = grp("這一頁的點擊順序");
+  if(!list.length) g.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">這一頁沒有動畫，播放時會整頁直接出現。</p>`);
+  const box = document.createElement("div"); box.className="alist";
+  list.forEach((o,i)=>{
+    const r = document.createElement("div"); r.className = "ai"+(o.id===selId?" on":"");
+    const label = o.type==="text" ? o.text.replace(/\n/g," ") : o.type==="image" ? "圖片" : "圖形";
+    r.innerHTML = `<b>${o.anim.order}</b><span title="${esc(label)}">${esc(label)||"（空白文字）"}</span><span class="row" style="gap:2px"></span>`;
+    const ctr = r.lastChild;
+    const es = document.createElement("select"); es.className="fld"; es.style.fontSize="12px"; es.id = "ae_"+o.id;
+    EFFECTS.forEach(([v,l])=>{ const op = document.createElement("option"); op.value=v; op.textContent=l; if(o.anim.effect===v) op.selected=true; es.appendChild(op); });
+    es.onclick = (e)=>e.stopPropagation();
+    es.onchange = ()=>change(()=>{ if(es.value==="none"){ o.anim = null; normOrder(); } else o.anim.effect = es.value; });
+    const mk = (t, d, dis) => { const b = document.createElement("button"); b.className="btn sm"; b.textContent=t; b.disabled = dis; b.title = d<0?"提早":"延後";
+      b.onclick=(e)=>{ e.stopPropagation(); change(()=>{ const other = list[i+d]; const t2 = other.anim.order; other.anim.order = o.anim.order; o.anim.order = t2; }); }; return b; };
+    const same = document.createElement("button"); same.className="btn sm"; same.textContent="＝"; same.title="與上一個同時出現"; same.disabled = i===0;
+    same.onclick = (e)=>{ e.stopPropagation(); change(()=>{ o.anim.order = list[i-1].anim.order; list.slice(i+1).forEach(x=>{ if(x.anim.order>o.anim.order) x.anim.order -= 0; }); compact(sl); }); };
+    ctr.append(es, mk("↑",-1,i===0), mk("↓",1,i===list.length-1), same);
+    r.onclick = ()=>{ selId = o.id; renderStage(); renderPane(); };
+    box.appendChild(r);
+  });
+  g.appendChild(box); p.appendChild(g);
+  p.insertAdjacentHTML("beforeend", `<p class="muted">每一列是一次點擊；按「＝」可讓它和上一個一起出現。畫面上的藍色數字標示每個元素在第幾次點擊出現。匯出 PowerPoint 時會保留這些點擊動畫。</p>`);
+  const g2 = grp("快速設定");
+  const r = document.createElement("div"); r.className="row";
+  const b1 = document.createElement("button"); b1.className="btn sm"; b1.textContent="這頁全部依序上浮";
+  b1.onclick = ()=>change(()=>{ let k = 0; sl.elements.forEach(e=>{ if(e.type==="text" || e.type==="image") e.anim = {effect: k===0?"rise":"rise", order: ++k}; }); });
+  const b2 = document.createElement("button"); b2.className="btn sm"; b2.textContent="清除這頁動畫";
+  b2.onclick = ()=>change(()=>{ sl.elements.forEach(e=>e.anim=null); });
+  const b3 = document.createElement("button"); b3.className="btn sm"; b3.textContent="▶ 從這頁播放"; b3.onclick = ()=>present(cur);
+  r.append(b1,b2,b3); g2.appendChild(r); p.appendChild(g2);
+}
+function compact(sl){ const orders = [...new Set(sl.elements.filter(e=>e.anim&&e.anim.effect!=="none").map(e=>e.anim.order))].sort((a,b)=>a-b); sl.elements.forEach(e=>{ if(e.anim&&e.anim.effect!=="none") e.anim.order = orders.indexOf(e.anim.order)+1; }); }
+
+/* content pane: outline + AI */
+function paneContent(p){
+  const g = grp("用大綱快速建立");
+  g.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">每一頁用「#」開頭寫標題，「-」開頭寫重點，「&gt;」寫頁首標籤（例如 &gt; 01 互動提問），其他行當副標；重點裡的「 / 」會換行。標題後可加 [封面] [提問] [標語] [清單] [卡片] [編號] [圖文] [流程] [時間軸] [比較] [章節] [結尾] 指定版型。</p>`);
+  const ta = document.createElement("textarea"); ta.className="fld"; ta.rows = 10; ta.id = "outline";
+  ta.value = deckToOutline();
+  const r = document.createElement("div"); r.className="row";
+  const rep = document.createElement("button"); rep.className="btn sm pri"; rep.textContent="依大綱重建整份";
+  rep.onclick = ()=>{ if(!rep.dataset.arm){ rep.dataset.arm=1; rep.textContent="再按一次確認（會取代目前頁面）"; return; } const s = outlineToSlides(ta.value); if(!s.length){ toast("大綱裡沒有找到「#」開頭的標題"); return; } change(()=>{ deck.slides = s; cur = 0; selId = null; }); toast(`已建立 ${s.length} 頁`); };
+  const app = document.createElement("button"); app.className="btn sm"; app.textContent="加到最後面";
+  app.onclick = ()=>{ const s = outlineToSlides(ta.value, true); if(!s.length){ toast("大綱裡沒有找到「#」開頭的標題"); return; } change(()=>{ deck.slides.push(...s); cur = deck.slides.length-s.length; selId=null; }); toast(`已加入 ${s.length} 頁`); };
+  r.append(rep, app); g.append(ta, r); p.appendChild(g);
+
+  const g2 = grp("請 AI 規劃簡報");
+  g2.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">輸入主題與想講的內容，Claude 會規劃每一頁的標題、重點、版型與講者備忘稿，結果先放進上面的大綱讓你修改。</p>`);
+  const topic = document.createElement("textarea"); topic.className="fld"; topic.rows = 4; topic.id="aiTopic"; topic.placeholder = "例如：給師培生的講座，主題是「AI 時代的高中美術課」，想談課綱、學生能力、Google Classroom 與 AI 共創單元，約 40 分鐘";
+  const r2 = document.createElement("div"); r2.className="row";
+  const n = document.createElement("input"); n.type="number"; n.className="fld"; n.id="aiN"; n.value = 10; n.min = 3; n.max = 30;
+  const go = document.createElement("button"); go.className="btn pri sm"; go.textContent="產生大綱"; go.id="aiGo";
+  r2.append(Object.assign(document.createElement("label"),{textContent:"頁數", htmlFor:"aiN"}), n, go);
+  const stt = document.createElement("div"); stt.id = "aiStatus";
+  g2.append(topic, r2, stt); p.appendChild(g2);
+  go.onclick = ()=>aiOutline(topic.value, +n.value||10, ta, stt, go);
+
+  const g3 = grp("AI 設定"); p.appendChild(g3);
+  claudeSample().then(sm => {
+    if(sm){ g3.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">目前在 claude.ai 裡開啟，AI 會使用你的 Claude 帳號，不需要金鑰。</p>`); return; }
+    g3.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:0">在獨立網站上使用 AI 功能，需要貼上你自己的 Anthropic API 金鑰（console.anthropic.com 申請，依用量計費）。金鑰只存在這台電腦的瀏覽器裡，不會上傳到任何地方；在公用電腦上用完請按「清除」。</p>`);
+    const r = document.createElement("div"); r.className = "row";
+    const k = document.createElement("input"); k.type = "password"; k.className = "fld"; k.id = "apiKey"; k.placeholder = "sk-ant-…"; k.style.flex = "1"; k.autocomplete = "off"; k.value = getKey();
+    const sv = document.createElement("button"); sv.className = "btn sm pri"; sv.textContent = "儲存"; sv.onclick = () => { setKey(k.value.trim()); toast(k.value.trim() ? "已儲存金鑰" : "已清除金鑰"); };
+    const cl = document.createElement("button"); cl.className = "btn sm"; cl.textContent = "清除"; cl.onclick = () => { k.value = ""; setKey(""); toast("已清除金鑰"); };
+    r.append(k, sv, cl); g3.appendChild(r);
+  });
+}
+const LAYOUT_TAG = {"封面":"cover","提問":"question","標語":"statement","清單":"checklist","卡片":"cards","編號":"rows","圖文":"imageText","流程":"process","時間軸":"timeline","比較":"twoCol","章節":"section","結尾":"end"};
+const TAG_OF = Object.fromEntries(Object.entries(LAYOUT_TAG).map(([k,v])=>[v,k]));
+function deckToOutline(){
+  return deck.slides.map(sl=>{
+    const texts = sl.elements.filter(e=>e.type==="text" && e.text.trim() && e.text.trim()!=="✓");
+    const head = texts.filter(e=>e.y<1.1).sort((a,b)=>a.x-b.x), rest = texts.filter(e=>e.y>=1.1 && !/^\d{1,2}$/.test(e.text.trim()));
+    const titleEl = rest.slice().sort((a,b)=>b.size-a.size)[0];
+    let out = `# ${(titleEl?titleEl.text:"").replace(/\n/g," / ")} [${TAG_OF[sl.layout]||"清單"}]`;
+    if(head.length) out += `\n> ${head.map(e=>e.text).join(" ")}`;
+    const items = rest.filter(e=>e!==titleEl);
+    const listy = ["question","checklist","cards","rows","process","timeline","imageText","statement"].includes(sl.layout);
+    items.forEach((e,k)=>{
+      if(e.bullets) e.text.split("\n").forEach(l=>out+=`\n- ${l}`);
+      else if(listy && !(sl.layout==="timeline" && e.y>6)){ const prev = items[k-1];
+        if(prev && Math.abs(prev.x-e.x)<.5 && e.y>prev.y && e.size<prev.size && !prev.bullets && (sl.layout==="cards"||sl.layout==="process"||sl.layout==="timeline")) out += ` / ${e.text.replace(/\n/g," / ")}`;
+        else out += `\n- ${e.text.replace(/\n/g," / ")}`; }
+      else out += `\n${e.text.replace(/\n/g," ")}`;
+    });
+    if(sl.notes) out += `\n備忘：${sl.notes.replace(/\n/g," ")}`;
+    return out;
+  }).join("\n\n");
+}
+function outlineToSlides(src, appending){
+  const blocks = []; let b = null;
+  for(const raw of src.split(/\r?\n/)){
+    const l = raw.trim(); if(!l) continue;
+    if(l.startsWith("#")){ b = {title:l.replace(/^#+\s*/,""), bullets:[], sub:[], eyebrow:"", notes:""}; blocks.push(b); continue; }
+    if(!b) continue;
+    if(/^[-*•]\s+/.test(l)) b.bullets.push(l.replace(/^[-*•]\s+/,"").replace(/\s\/\s/g,"\n"));
+    else if(l.startsWith(">")) b.eyebrow = l.slice(1).trim();
+    else if(/^備忘[:：]/.test(l)) b.notes = l.replace(/^備忘[:：]\s*/,"");
+    else b.sub.push(l);
+  }
+  const st = style();
+  return blocks.map((x,i)=>{
+    let lay = null; const m = x.title.match(/\[(.+?)\]\s*$/); if(m){ lay = LAYOUT_TAG[m[1]]; x.title = x.title.replace(/\s*\[.+?\]\s*$/,""); }
+    if(!lay){ if(i===0 && !appending) lay = "cover"; else if(!x.bullets.length) lay = "statement";
+      else if(x.bullets.some(t=>t.includes("\n")) && x.bullets.length<=5) lay = x.bullets.length>=4 ? "process" : "cards";
+      else if(x.bullets.length<=4 && x.bullets.every(t=>t.length<=12) && /[？?]/.test(x.title)) lay = "question";
+      else lay = "checklist"; }
+    const title = x.title.replace(/\s\/\s/g,"\n");
+    const old = (appending ? [] : deck.slides)[i], keepImg = old ? (old.elements.find(e=>e.type==="image"&&e.src)||{}).src : "";
+    return buildSlide(lay, {eyebrow:x.eyebrow || (lay==="section"?String(i+1).padStart(2,"0"):""), title, subtitle:x.sub.join("\n"), bullets:x.bullets, notes:x.notes, image:keepImg||""}, st);
+  });
+}
+let samplePromise = null;
+const inClaude = () => !!(window.claude && typeof window.claude.use === "function");
+const claudeSample = () => (samplePromise = samplePromise || (inClaude() ? claude.use("sample").catch(()=>null) : Promise.resolve(null)));
+/* Outside claude.ai (own website, public link) the page calls the Claude API directly with the viewer's own key, kept only in their browser. */
+const KEY_LS = "slide-workshop-apikey";
+const getKey = () => { try{ return localStorage.getItem(KEY_LS) || ""; }catch(e){ return ""; } };
+const setKey = k => { try{ k ? localStorage.setItem(KEY_LS, k) : localStorage.removeItem(KEY_LS); }catch(e){} };
+function parseJsonLoose(t){
+  try{ return JSON.parse(t); }catch(e){}
+  const f = t.match(/```(?:json)?\s*([\s\S]*?)```/); if(f){ try{ return JSON.parse(f[1]); }catch(e){} }
+  const a = Math.min(...["{","["].map(c=>{ const i = t.indexOf(c); return i<0?Infinity:i; })), b = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
+  if(a!==Infinity && b>a){ try{ return JSON.parse(t.slice(a, b+1)); }catch(e){} }
+  throw {code:"invalid_json", text:t};
+}
+const blobB64 = b => new Promise((res,rej)=>{ const r = new FileReader(); r.onload = ()=>res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(b); });
+const keyAdapter = {
+  async json(prompt, opts={}){
+    const key = getKey(); if(!key) throw {code:"no_key"};
+    const content = [];
+    for(const b of (opts.images||[])) content.push({type:"image", source:{type:"base64", media_type:b.type||"image/jpeg", data:await blobB64(b)}});
+    content.push({type:"text", text:prompt + "\n\n只輸出 JSON，不要任何其他文字。"});
+    let r;
+    try{
+      r = await fetch("https://api.anthropic.com/v1/messages", {method:"POST", headers:{"content-type":"application/json", "x-api-key":key, "anthropic-version":"2026-10-21", "anthropic-dangerous-direct-browser-access":"true"},
+        body:JSON.stringify({model:"claude-opus-5-5", max_tokens:16000, output_config:{effort:"low"}, messages:[{role:"user", content}]})});
+    }catch(e){ throw {code:"network", message:"連不到 Claude API，請檢查網路"}; }
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok) throw {code: r.status===401 ? "bad_key" : r.status===429 ? "rate_limited" : "api_error", message:(j.error&&j.error.message)||("HTTP "+r.status)};
+    if(j.stop_reason==="refusal") throw {code:"refusal", message:"這個請求被拒絕，請換個說法再試"};
+    const text = (j.content||[]).filter(c=>c.type==="text").map(c=>c.text).join("");
+    return parseJsonLoose(text);
+  },
+  async limits(){ return {images:{}}; },
+};
+const getSample = async () => (await claudeSample()) || (getKey() ? keyAdapter : null);
+const aiErr = e => e.code==="not_granted" ? "你沒有允許此頁面使用 Claude。" : e.code==="rate_limited" ? "請求太頻繁，請稍等一分鐘再試。" : e.code==="invalid_json" ? "這次的回覆格式不完整，請再按一次。" : e.code==="bad_key" ? "API 金鑰無效，請到「內容」分頁的 AI 設定重新貼上。" : (e.message || "請稍後再試");
+const NO_AI = "要使用 AI，請在「內容」分頁最下方的 AI 設定貼上你的 Anthropic API 金鑰（在 claude.ai 裡開啟則不需要）。";
+async function aiOutline(topic, n, ta, stt, btn){
+  if(!topic.trim()){ stt.className="status err"; stt.textContent = "請先寫下主題或想講的內容。"; return; }
+  const sample = await getSample();
+  if(!sample){ stt.className="status err"; stt.textContent = NO_AI; return; }
+  btn.disabled = true; stt.className="status"; stt.textContent = "Claude 正在規劃…（約 20–60 秒）";
+  const prompt = `你是資深簡報設計師。請用繁體中文（台灣用語）為下列講題規劃一份約 ${n} 頁的演講簡報。
+講題與需求：
+${topic}
+
+每一頁挑一個最合適的版型：cover(封面)、question(互動提問+2~4個選項)、statement(一句大標語，可附2~3個轉折詞)、checklist(3~6個勾選重點)、cards(3~6張卡片，每張「標題\n說明」)、rows(3~5個編號條列)、imageText(圖文並列)、process(3~5個流程步驟，每個「名稱\n說明」)、timeline(4~5個階段，每個「名稱\n說明」)、twoCol(左右比較)、section(章節頁)、end(結尾)。
+規則：第一頁是 cover，最後一頁是 end。標題 30 字內；每個重點 18 字內，卡片與選項更短。eyebrow 是頁首小標籤，格式如「01 互動提問」。notes 是講者備忘稿，2~3 句口語。
+只回覆 JSON 陣列，例如：
+[{"layout":"cover","eyebrow":"2026 講座","title":"主標題","subtitle":"副標","bullets":["講者・日期"],"notes":"..."}]`;
+  try{
+    const arr = await sample.json(prompt, {modelTier:"default"});
+    if(!Array.isArray(arr) || !arr.length) throw {code:"invalid_json"};
+    ta.value = arr.map(s=>{ let o = `# ${String(s.title||"").replace(/\n/g," / ")} [${TAG_OF[s.layout]||"清單"}]`; if(s.eyebrow) o += `\n> ${s.eyebrow}`; if(s.subtitle) o += `\n${s.subtitle}`; (s.bullets||[]).forEach(b=>o+=`\n- ${String(b).replace(/\n/g," / ")}`); if(s.notes) o += `\n備忘：${s.notes}`; return o; }).join("\n\n");
+    stt.className = "status ok"; stt.textContent = `已產生 ${arr.length} 頁大綱。看過後按「依大綱重建整份」或「加到最後面」。`;
+  }catch(e){
+    stt.className = "status err";
+    stt.textContent = "產生失敗：" + aiErr(e);
+  }finally{ btn.disabled = false; }
+}
+$("#styleImg").onchange = async (e) => {
+  const f = e.target.files[0]; if(!f) return;
+  const stt = $("#aiStyleStatus"), btn = $("#aiStyleBtn");
+  const sample = await getSample();
+  if(!sample){ stt.className="status err"; stt.textContent=NO_AI; return; }
+  const lim = await sample.limits().catch(()=>null);
+  if(!lim || !lim.images){ stt.className="status err"; stt.textContent="這個檢視不能傳送圖片給 Claude。"; return; }
+  btn.disabled = true; stt.className="status"; stt.textContent="Claude 正在看圖分析配色…";
+  try{
+    const r = await shrink(f, 1200); const blob = await (await fetch(r.src)).blob();
+    const s = await sample.json(`分析這張圖的視覺風格，轉成簡報配色。只回覆 JSON：
+{"name":"中文風格名(8字內)","desc":"一句中文描述(16字內)","bg":"#RRGGBB","bg2":"#RRGGBB","badge":"#RRGGBB","series":["#RRGGBB","#RRGGBB","#RRGGBB","#RRGGBB","#RRGGBB"],"title":"#RRGGBB","text":"#RRGGBB","accent":"#RRGGBB","accent2":"#RRGGBB","surface":"#RRGGBB","muted":"#RRGGBB","onAccent":"#RRGGBB","font":"sans|serif|tech","coverAlign":"left|center","decor":"chcue|bauhaus|swiss|museum|academic|urban|aitech|none"}
+要求：bg2 是與 bg 相近、做柔和漸層的第二背景色；badge 是頁首標籤底色（上面放白字）；series 是 5 個和諧、可區分的流程/卡片色；title、text 與 bg 對比要足夠清楚易讀；surface 是卡片底色，要接近 bg；onAccent 是放在 accent 上的文字色。decor 選最接近圖片感覺的裝飾組：chcue=粗色塊與大圓、bauhaus=紅黃藍幾何、swiss=極簡網格、museum=細框、academic=細線留白、urban=斜向色帶、aitech=科技網格。`, {images:[blob], modelTier:"default"});
+    const hex = v => /^#[0-9a-f]{6}$/i.test(v||"") ? v.toUpperCase() : null;
+    if(!hex(s.bg) || !hex(s.title) || !hex(s.accent)) throw {code:"invalid_json"};
+    const fs = FONT_SETS[s.font] || FONT_SETS.sans;
+    const bg = hex(s.bg), dark = lum(bg) < .4;
+    const ns = {id:"c_"+uid(), name:s.name||"圖片風格", desc:s.desc||"由圖片分析", bg, title:hex(s.title), text:hex(s.text)||hex(s.title), accent:hex(s.accent), accent2:hex(s.accent2)||hex(s.title), surface:hex(s.surface)||mix(bg, dark?"#FFFFFF":"#000000", .07), muted:hex(s.muted)||mix(bg, dark?"#FFFFFF":"#000000", .45), onAccent:hex(s.onAccent)||(lum(hex(s.accent))>.55?"#111111":"#FFFFFF"), cssTitle:fs.css, pptTitle:fs.ppt, cssBody:SANS, pptBody:"Microsoft JhengHei", coverAlign:s.coverAlign==="center"?"center":"left", decor:DECOR_NAMES[s.decor]?s.decor:"academic", bg2:hex(s.bg2)||bg, badge:hex(s.badge)||hex(s.title), badgeText:"#FFFFFF", badgeNum:hex(s.accent), badgeNumText:lum(hex(s.accent))>.55?"#111111":"#FFFFFF", glass:dark?12:18, shadow:true};
+    (Array.isArray(s.series)?s.series:[]).slice(0,5).forEach((c,i)=>{ if(hex(c)) ns["series"+(i+1)] = hex(c); }); fixStyle(ns);
+    change(()=>{ deck.customStyles = deck.customStyles||[]; deck.customStyles.push(ns); deck.styleId = ns.id; });
+    toast(`已建立並套用「${ns.name}」`);
+  }catch(err){
+    const s2 = $("#aiStyleStatus"); if(s2){ s2.className="status err"; s2.textContent = err.code==="invalid_json" ? "分析失敗，請換一張圖或再試一次。" : "分析失敗：" + aiErr(err); }
+  }finally{ const b2 = $("#aiStyleBtn"); if(b2) b2.disabled = false; }
+};
+
+/* ---------- Add slide popover ---------- */
+$("#addSlideBtn").onclick = (e) => {
+  const old = document.querySelector(".pop"); if(old){ old.remove(); return; }
+  const pop = document.createElement("div"); pop.className = "pop";
+  LAYOUTS.forEach(L=>{
+    const b = document.createElement("button"); const lp = document.createElement("div"); lp.className="lp"; b.appendChild(lp); b.insertAdjacentHTML("beforeend", `<span>${L.name}</span>`);
+    requestAnimationFrame(()=>renderSlide(buildSlide(L.id, {}, style()), lp, (lp.clientWidth||110)/W));
+    b.onclick = ()=>{ pop.remove(); change(()=>{ const s = buildSlide(L.id, L.id==="section"?{eyebrow:String(cur+2).padStart(2,"0")}:{}, style()); deck.slides.splice(cur+1, 0, s); cur++; selId = null; }); };
+    pop.appendChild(b);
+  });
+  document.body.appendChild(pop);
+  const r = e.currentTarget.getBoundingClientRect();
+  const narrow = window.innerWidth <= 1000;
+  pop.style.left = (narrow ? 16 : r.left) + "px";
+  pop.style.top = Math.max(10, Math.min(r.top - pop.offsetHeight - 8, window.innerHeight - pop.offsetHeight - 10)) + (narrow ? window.scrollY : 0) + "px";
+  setTimeout(()=>document.addEventListener("pointerdown", function h(ev){ if(!pop.contains(ev.target) && ev.target!==$("#addSlideBtn")){ pop.remove(); document.removeEventListener("pointerdown", h); } }), 0);
+};
+
+/* ---------- Presenter ---------- */
+function present(start){
+  finishEdit();
+  const ov = document.createElement("div"); ov.id = "show"; ov.tabIndex = 0;
+  ov.innerHTML = `<div class="slide" id="showSlide"></div><div class="bar" id="showBar"></div>`;
+  document.body.appendChild(ov); ov.focus();
+  try{ ov.requestFullscreen && ov.requestFullscreen().catch(()=>{}); }catch(e){}
+  let si = start, step = 0;
+  const groups = sl => [...new Set(sl.elements.filter(e=>e.anim&&e.anim.effect!=="none").map(e=>e.anim.order))].sort((a,b)=>a-b);
+  const draw = (animateStep) => {
+    const sl = deck.slides[si], g = groups(sl);
+    const s = Math.min(window.innerWidth/W, window.innerHeight/H);
+    const hide = new Set(sl.elements.filter(e=>e.anim&&e.anim.effect!=="none"&&g.indexOf(e.anim.order)>=step).map(e=>e.id));
+    renderSlide(sl, $("#showSlide"), s, {hide, index:si, total:deck.slides.length});
+    if(animateStep>0){ const ord = g[animateStep-1]; sl.elements.filter(e=>e.anim&&e.anim.order===ord&&e.anim.effect!=="appear").forEach(e=>{ const d = $("#showSlide").querySelector(`.el[data-id="${e.id}"]`); if(d){ d.style.setProperty("--flyd", ((H-e.y)*s+20)+"px"); d.classList.add("in-"+e.anim.effect); } }); }
+    $("#showBar").textContent = `${si+1} / ${deck.slides.length}` + (g.length?`　動畫 ${step}/${g.length}`:"") + "　Esc 離開";
+  };
+  const next = () => { const g = groups(deck.slides[si]); if(step < g.length){ step++; draw(step); } else if(si < deck.slides.length-1){ si++; step = 0; draw(0); } };
+  const prev = () => { if(step > 0){ step--; draw(0); } else if(si > 0){ si--; step = groups(deck.slides[si]).length; draw(0); } };
+  const close = () => { try{ document.fullscreenElement && document.exitFullscreen(); }catch(e){} ov.remove(); window.removeEventListener("resize", rs); cur = si; renderAll(); };
+  const rs = () => draw(0);
+  ov.onclick = (e) => { if(e.target.id==="showBar") return; next(); };
+  ov.oncontextmenu = (e) => { e.preventDefault(); prev(); };
+  ov.onkeydown = (e) => {
+    if(["ArrowRight","ArrowDown"," ","Enter","PageDown","n"].includes(e.key)){ e.preventDefault(); next(); }
+    else if(["ArrowLeft","ArrowUp","PageUp","Backspace","p"].includes(e.key)){ e.preventDefault(); prev(); }
+    else if(e.key==="Escape"){ close(); }
+  };
+  document.addEventListener("fullscreenchange", function fc(){ if(!document.fullscreenElement && document.getElementById("show")){ /* stay in overlay */ } document.removeEventListener("fullscreenchange", fc); });
+  window.addEventListener("resize", rs);
+  draw(0);
+}
+$("#playBtn").onclick = () => present(0);
+
+/* ---------- Export: editable PowerPoint with click animations ---------- */
+const hx = c => (c||"#000000").replace("#","").toUpperCase();
+const PX = 120; // raster density for baked images (px per inch)
+const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = () => rej(new Error("圖片無法載入：" + src.slice(0,60))); i.src = src; });
+const imgCache = new Map();
+async function getImg(src){ if(!imgCache.has(src)) imgCache.set(src, loadImg(src)); return imgCache.get(src); }
+function rr(ctx, x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+async function rasterImage(o){
+  const img = await getImg(o.src);
+  const k = Math.min(PX, 2400/Math.max(o.w, o.h)), cw = Math.max(2, Math.round(o.w*k)), ch = Math.max(2, Math.round(o.h*k));
+  const c = document.createElement("canvas"); c.width = cw; c.height = ch; const g = c.getContext("2d");
+  if(o.radius){ rr(g, 0, 0, cw, ch, Math.min(o.radius*k, cw/2, ch/2)); g.clip(); }
+  const ir = img.width/img.height, br = cw/ch;
+  if(o.fit==="contain"){ const w = ir>br ? cw : ch*ir, h = ir>br ? cw/ir : ch; g.drawImage(img, (cw-w)/2, (ch-h)/2, w, h); }
+  else { let sw = img.width, sh = img.height, sx = 0, sy = 0; if(ir>br){ sw = img.height*br; sx = (img.width-sw)/2; } else { sh = img.width/br; sy = (img.height-sh)/2; } g.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch); }
+  if(o.fade){ g.globalCompositeOperation = "destination-in";
+    const dirs = o.fade==="corner" ? ["left","bottom"] : [o.fade];
+    for(const d of dirs){ const gr = d==="left" ? g.createLinearGradient(0,0,cw*.42,0) : g.createLinearGradient(0,ch,0,ch*.6); gr.addColorStop(0,"rgba(0,0,0,0)"); gr.addColorStop(1,"rgba(0,0,0,1)"); g.fillStyle = gr; g.fillRect(0,0,cw,ch); } }
+  const alpha = !!(o.fade || o.radius || o.fit==="contain");
+  return c.toDataURL(alpha ? "image/png" : "image/jpeg", .88);
+}
+function rasterScrim(o, st){
+  const k = 60, cw = Math.round(o.w*k), ch = Math.round(o.h*k), c = document.createElement("canvas"); c.width = cw; c.height = ch; const g = c.getContext("2d");
+  const col0 = col(o.color||"@bg", st);
+  if(o.dir==="center"){ g.fillStyle = rgba(col0,.72); }
+  else { const gr = o.dir==="up" ? g.createLinearGradient(0,ch,0,0) : g.createLinearGradient(0,0,cw,0);
+    const stops = o.dir==="up" ? [[0,.97],[.4,.85],[1,0]] : [[0,.97],[.38,.9],[.66,.35],[.88,0],[1,0]];
+    stops.forEach(([p,a])=>gr.addColorStop(p, rgba(col0,a))); g.fillStyle = gr; }
+  g.fillRect(0,0,cw,ch); return c.toDataURL("image/png");
+}
+function rasterBg(st){
+  const a = col("@bg", st), b = col("@bg2", st) || a; if(a===b) return null;
+  const c = document.createElement("canvas"); c.width = 1600; c.height = 900; const g = c.getContext("2d");
+  const gr = g.createLinearGradient(0, 0, 1600*.62, 900*1.1); gr.addColorStop(0, a); gr.addColorStop(.35, a); gr.addColorStop(1, b);
+  g.fillStyle = gr; g.fillRect(0,0,1600,900); return c.toDataURL("image/jpeg", .9);
+}
+async function buildPptx(onProgress){
+  const st = style();
+  const pptx = new PptxGenJS();
+  pptx.defineLayout({name:"WIDE", width:W, height:H}); pptx.layout = "WIDE";
+  pptx.title = deck.title || "簡報";
+  const darkBg = lum(col("@bg",st)) < .4;
+  const shadowOf = () => ({type:"outer", color: darkBg ? "000000" : hx(col("@title",st)), opacity: darkBg ? .35 : .16, blur:12, offset:3, angle:90});
+  const SH = {rect:"rect", roundRect:"roundRect", ellipse:"ellipse", triangle:"triangle", hexagon:"hexagon", line:"line"};
+  const shapeOpts = (o) => {
+    const isLine = o.shape==="line";
+    const opt = {x:o.x, y:o.y, w:o.w, h:o.h};
+    const fill = col(o.fill, st), line = col(o.line, st);
+    if(!isLine) opt.fill = fill ? {color:hx(fill), transparency:o.alpha||0} : {type:"none"};
+    opt.line = line ? {color:hx(line), width:o.lineW||1, transparency:o.alpha||0} : (isLine ? {color:hx(fill||"#888888"), width:o.lineW||1} : {type:"none"});
+    if(o.shape==="roundRect") opt.rectRadius = Math.min(o.radius||.15, o.w/2, o.h/2);
+    if(o.rot) opt.rotate = o.rot;
+    if(o.shadow) opt.shadow = shadowOf();
+    return opt;
+  };
+  const bgData = rasterBg(st);
+  for(let si=0; si<deck.slides.length; si++){
+    const sl = deck.slides[si]; onProgress && onProgress(si+1, deck.slides.length);
+    const s = pptx.addSlide();
+    if(sl.bg) s.background = {color:hx(col(sl.bg, st))};
+    else if(bgData) s.background = {data:bgData.replace(/^data:/,"")};
+    else s.background = {color:hx(col("@bg", st))};
+    decor(st, sl.kind, hasPhoto(sl)).forEach(d => s.addShape(SH[d.shape]||"rect", shapeOpts(d)));
+    for(const o of sl.elements){
+      const name = "el_"+o.id;
+      if(o.type==="shape"){ s.addShape(SH[o.shape]||"rect", Object.assign(shapeOpts(o), {objectName:name})); }
+      else if(o.type==="scrim"){ s.addImage({data:rasterScrim(o, st), x:o.x, y:o.y, w:o.w, h:o.h, objectName:name}); }
+      else if(o.type==="image"){
+        if(o.src){
+          let data; try{ data = await rasterImage(o); }catch(e){ data = null; }
+          if(data){ const opt = {data, x:o.x, y:o.y, w:o.w, h:o.h, objectName:name}; if(o.shadow) opt.shadow = shadowOf(); s.addImage(opt); continue; }
+        }
+        s.addText("圖片位置", {x:o.x, y:o.y, w:o.w, h:o.h, objectName:name, align:"center", valign:"middle", fontSize:14, color:hx(col("@muted",st)), fontFace:st.pptBody, fill:{color:hx(col("@surface",st))}, line:{color:hx(col("@muted",st)), width:1, dashType:"dash"}});
+      } else {
+        const fill = col(o.fill, st), color = hx(col(o.color, st));
+        const lines = String(o.text||"").split("\n");
+        const runs = lines.map((l,i)=>({text:l, options:Object.assign({breakLine:i<lines.length-1}, o.bullets ? {bullet:{indent:Math.round(o.size*1.05)}} : {})}));
+        const p = Math.round((o.pad||0)*72), pl = o.padL!=null ? Math.round(o.padL*72) : p;
+        const opt = {x:o.x, y:o.y, w:o.w, h:o.h, objectName:name, fontFace:fontPpt(o.font, st), fontSize:o.size, color, bold:!!o.bold, italic:!!o.italic, align:o.align, valign:o.valign==="middle"?"middle":o.valign==="bottom"?"bottom":"top", margin:[pl, p, p, p], lineSpacingMultiple:o.lineH||1.25, fit:"none", wrap:true};
+        if(fill){ opt.fill = {color:hx(fill), transparency:o.alpha||0}; if(o.radius){ opt.shape = pptx.ShapeType.roundRect; opt.rectRadius = Math.min(o.radius, o.w/2, o.h/2); }
+          if(o.alpha) opt.line = {color: darkBg ? "FFFFFF" : "FFFFFF", width:.75, transparency: darkBg ? 85 : 35}; }
+        if(o.shadow) opt.shadow = shadowOf();
+        s.addText(lines.length===1 && !o.bullets ? (lines[0]||" ") : runs, opt);
+      }
+    }
+    if(st.pageNum !== false && sl.kind==="content") s.addText(String(si+1).padStart(2,"0")+" / "+String(deck.slides.length).padStart(2,"0"), {x:W-2.55, y:H-.62, w:2, h:.32, align:"right", valign:"middle", fontSize:11, bold:true, color:hx(col("@muted",st)), fontFace:st.pptTitle, margin:0, charSpacing:1});
+    if(sl.notes) s.addNotes(sl.notes);
+  }
+  const buf = await pptx.write({outputType:"arraybuffer"});
+  return await addAnimations(buf);
+}
+function effXml(eff, spid, nid){
+  const set = `<p:set><p:cBhvr><p:cTn id="${nid()}" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="${spid}"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set>`;
+  const anim = (attr, from, to, dur=500) => `<p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="${nid()}" dur="${dur}" fill="hold"/><p:tgtEl><p:spTgt spid="${spid}"/></p:tgtEl><p:attrNameLst><p:attrName>${attr}</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="${from}"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="${to}"/></p:val></p:tav></p:tavLst></p:anim>`;
+  const fx = (filter, dur=500) => `<p:animEffect transition="in" filter="${filter}"><p:cBhvr><p:cTn id="${nid()}" dur="${dur}"/><p:tgtEl><p:spTgt spid="${spid}"/></p:tgtEl></p:cBhvr></p:animEffect>`;
+  switch(eff){
+    case "appear": return {preset:1, sub:0, body:set};
+    case "fly": return {preset:2, sub:4, body:set + anim("ppt_x","#ppt_x","#ppt_x") + anim("ppt_y","1+#ppt_h/2","#ppt_y")};
+    case "zoom": return {preset:53, sub:16, body:set + anim("ppt_w","0","#ppt_w") + anim("ppt_h","0","#ppt_h") + fx("fade")};
+    case "wipe": return {preset:22, sub:8, body:set + fx("wipe(left)")};
+    case "rise": return {preset:42, sub:0, body:set + fx("fade", 1000) + anim("ppt_x","#ppt_x","#ppt_x",1000) + anim("ppt_y","#ppt_y+.1","#ppt_y",1000)};
+    default: return {preset:10, sub:0, body:set + fx("fade")};
+  }
+}
+async function addAnimations(buf){
+  const zip = await JSZip.loadAsync(buf);
+  for(let i=0;i<deck.slides.length;i++){
+    const sl = deck.slides[i], anims = sl.elements.filter(e=>e.anim && e.anim.effect!=="none");
+    if(!anims.length) continue;
+    const path = `ppt/slides/slide${i+1}.xml`; let xml = await zip.file(path).async("string");
+    const idOf = {}; const re = /<p:cNvPr id="(\d+)" name="el_([a-z0-9]+)"/g; let m;
+    while((m = re.exec(xml))) idOf[m[2]] = m[1];
+    let n = 2; const nid = () => ++n;
+    const orders = [...new Set(anims.map(e=>e.anim.order))].sort((a,b)=>a-b);
+    let clicks = "", bld = "";
+    for(const ord of orders){
+      const grp = anims.filter(e=>e.anim.order===ord && idOf[e.id]); if(!grp.length) continue;
+      const outer = nid(), inner = nid(); let effs = "";
+      grp.forEach((e, k) => {
+        const spid = idOf[e.id], ctn = nid(), ex = effXml(e.anim.effect, spid, nid);
+        effs += `<p:par><p:cTn id="${ctn}" presetID="${ex.preset}" presetClass="entr" presetSubtype="${ex.sub}" fill="hold" grpId="0" nodeType="${k===0?"clickEffect":"withEffect"}"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>${ex.body}</p:childTnLst></p:cTn></p:par>`;
+        if(e.type==="text" || (e.type==="image" && !e.src)) bld += `<p:bldP spid="${spid}" grpId="0"/>`;
+        else if(e.type==="shape") bld += `<p:bldP spid="${spid}" grpId="0" animBg="1"/>`;
+      });
+      clicks += `<p:par><p:cTn id="${outer}" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="${inner}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>${effs}</p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>`;
+    }
+    if(!clicks) continue;
+    const timing = `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>${clicks}</p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst>${bld?`<p:bldLst>${bld}</p:bldLst>`:""}</p:timing>`;
+    xml = xml.replace(/<p:timing>[\s\S]*?<\/p:timing>/, "").replace("</p:sld>", timing + "</p:sld>");
+    zip.file(path, xml);
+  }
+  return await zip.generateAsync({type:"blob", mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation", compression:"DEFLATE"});
+}
+let dlPromise = null;
+const getDl = () => (dlPromise = dlPromise || (inClaude() ? claude.use("downloads").catch(()=>null) : Promise.resolve(null)));
+function plainDownload(filename, data){
+  const blob = data instanceof Blob ? data : new Blob([data], {type: filename.endsWith(".json") ? "application/json" : "application/octet-stream"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  toast("已下載 "+filename); return true;
+}
+async function saveFile(filename, data){
+  const dl = await getDl();
+  if(!dl) return plainDownload(filename, data);
+  try{ await dl.save({filename, data}); toast("已下載 "+filename); return true; }
+  catch(e){ toast(e.code==="declined" ? "已取消下載" : e.code==="rate_limited" ? "已有下載視窗開著，請先處理" : "下載失敗："+(e.message||e.code)); return false; }
+}
+const safeName = () => (deck.title||"簡報").replace(/[\\/:*?"<>|]/g,"_").slice(0,80);
+$("#exportBtn").onclick = async () => {
+  finishEdit();
+  const b = $("#exportBtn"); b.disabled = true; const t = b.textContent; b.textContent = "產生中…";
+  try{ if(typeof PptxGenJS==="undefined" || typeof JSZip==="undefined") throw new Error("匯出元件還沒載入，請重新整理頁面"); const blob = await buildPptx((i,n)=>{ b.textContent = `產生中 ${i}/${n}`; }); await saveFile(safeName()+".pptx", blob); }
+  catch(e){ toast("匯出失敗："+(e.message||e)); console.error(e); }
+  finally{ b.disabled = false; b.textContent = t; }
+};
+$("#saveBtn").onclick = () => saveFile(safeName()+"_專案.json", JSON.stringify(Object.assign({app:"slide-workshop", version:1}, deck)));
+$("#openBtn").onclick = () => { $("#openFile").value = ""; $("#openFile").click(); };
+$("#openFile").onchange = (e) => { const f = e.target.files[0]; if(!f) return; const r = new FileReader();
+  r.onload = () => { try{ const d = JSON.parse(r.result); if(!d.slides || !d.slides.length) throw 0; change(()=>{ deck = {title:d.title||"簡報", styleId:d.styleId||"chcue", customStyles:d.customStyles||[], slides:d.slides}; cur = 0; selId = null; }); toast("已開啟「"+deck.title+"」"); }catch(err){ toast("這不是簡報工坊的專案檔"); } };
+  r.readAsText(f); };
+$("#deckTitle").onchange = (e) => change(()=>{ deck.title = e.target.value || "未命名簡報"; });
+
+/* ---------- misc ---------- */
+let toastT;
+function toast(msg){ let t = document.querySelector(".toast"); if(!t){ t = document.createElement("div"); t.className="toast"; document.body.appendChild(t); } t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(()=>{ t.hidden = true; }, 2600); }
+function renderAll(){ $("#deckTitle").value = deck.title||""; renderThumbs(); renderStage(); renderPane(); }
+new ResizeObserver(()=>{ if(!drag && !editingId) renderStage(); }).observe($("#stagewrap"));
+document.fonts && document.fonts.ready.then(()=>{ if(!drag && !editingId) renderAll(); });
+renderAll(); updUndo();
+window.__app = {get deck(){return deck}, buildPptx, outlineToSlides, fromYaml};
+</script>
+
+</body>
+</html>
